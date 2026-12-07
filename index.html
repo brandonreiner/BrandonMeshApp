@@ -1,0 +1,63 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>Brandon Mesh App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <h1>Brandon Mesh App</h1>
+    <p>Connected Devices II</p>
+
+    <!-- Bluetooth Connection -->
+    <section>
+        <h2>1. Bluetooth Connection</h2>
+
+        <button id="connectBtn">
+            Connect to Mesh Device
+        </button>
+
+        <p id="status">Disconnected</p>
+    </section>
+
+    <!-- Channel Configuration -->
+    <section>
+        <h2>2. Add Channel</h2>
+
+        <input id="channelName"
+               placeholder="Enter channel name">
+
+        <button id="addChannelBtn">
+            Add Channel
+        </button>
+
+        <p id="channelStatus">No channel selected</p>
+    </section>
+
+    <!-- Message Transmission -->
+    <section>
+        <h2>3. Send Message</h2>
+
+        <input id="senderName"
+               placeholder="Your name">
+
+        <textarea id="message"
+                  placeholder="Enter your message"></textarea>
+
+        <button id="sendBtn">
+            Send Message
+        </button>
+
+        <pre id="output"></pre>
+    </section>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
