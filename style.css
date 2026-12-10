@@ -68,3 +68,21 @@ textarea {
     overflow-wrap: anywhere;
 }
 
+label { display: block; margin-top: 16px; font-size: 14px; font-weight: bold; color: #17365d; }
+button:disabled { opacity: .5; cursor: default; }
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; }
+.metrics div { background: #eef2f6; padding: 16px; border-radius: 8px; }
+.metrics strong { display: block; font-size: 28px; color: #17365d; }
+.metrics span { display: block; font-size: 14px; margin-top: 6px; }
+#dashboardMessages { max-height: 500px; overflow-y: auto; }
+.message-card { border-left: 4px solid #2563eb; background: #f3f6fa; padding: 12px; margin-top: 12px; overflow-wrap: anywhere; }
+.message-card p { margin: 8px 0 0; white-space: pre-wrap; }
+.message-card small { display: block; font-size: 14px; color: #465467; }
+#mqttDisconnectBtn { background: #475569; }
+.check-label { display: flex; align-items: flex-start; gap: 10px; font-weight: normal; line-height: 1.5; }
+.check-label input { width: auto; margin-top: 5px; flex-shrink: 0; }
+.pressure-summary { background: #e8f3ed; border-radius: 8px; padding: 18px; margin-bottom: 20px; }
+.pressure-summary strong { font-size: 32px; color: #14532d; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
+:focus-visible { outline: 3px solid #d97706; outline-offset: 3px; }
+

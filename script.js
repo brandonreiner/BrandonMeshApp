@@ -6,6 +6,7 @@
 let meshDevice = null;
 let meshServer = null;
 let meshService = null;
+let radioNodeId = "";
 
 let toRadio = null;
 let fromRadio = null;
@@ -102,7 +103,7 @@ const logSection = document.createElement("section");
 
 const logHeading = document.createElement("h2");
 
-logHeading.textContent = "4. Message Log";
+logHeading.textContent = "8. Message Log";
 
 const messageLog = document.createElement("pre");
 
@@ -148,6 +149,11 @@ function addLog(message) {
 
     messageLog.scrollTop =
         messageLog.scrollHeight;
+
+    // Bound the log during long-running phone bridge sessions.
+    if (messageLog.textContent.length > 60000) {
+        messageLog.textContent = messageLog.textContent.slice(-40000);
+    }
 
     console.log(message);
 
@@ -586,6 +592,15 @@ function decodeMeshPacket(bytes) {
 
     });
 
+    document.dispatchEvent(new CustomEvent("mesh-message", { detail: {
+        direction: "received", from: nodeId, to: "!ffffffff",
+        packetId, channelIndex,
+        viaMqtt: Boolean(getField(fields, 14) ?? 0),
+        channel: channels.get(channelIndex)?.name || "Channel " + channelIndex,
+        message: text, timestamp: new Date().toISOString()
+    }}));
+    if (receivedMessages.length > 500) receivedMessages.shift();
+
     // Only display messages from selected channel
 
     if (channelIndex === selectedChannelIndex) {
@@ -621,6 +636,15 @@ function processRadioPacket(bytes) {
         const fields = decodeFields(bytes);
 
         for (const field of fields) {
+
+            // FromRadio.my_info.my_node_num identifies the actual radio sender.
+            if (field.number === 3 && field.wireType === 2) {
+                const nodeNumber = Number(getField(decodeFields(field.value), 1) ?? 0);
+                if (nodeNumber) {
+                    radioNodeId = "!" + nodeNumber.toString(16).padStart(8, "0");
+                    document.dispatchEvent(new CustomEvent("mesh-node", { detail: radioNodeId }));
+                }
+            }
 
             // FromRadio.packet
 
@@ -783,6 +807,9 @@ async function readRadioPackets() {
 // ==================================================
 
 function clearConnectionState() {
+
+    radioNodeId = "";
+    document.dispatchEvent(new CustomEvent("mesh-node", { detail: "" }));
 
     meshServer = null;
     meshService = null;
@@ -1379,6 +1406,12 @@ sendBtn.addEventListener("click", async () => {
 
         );
 
+        document.dispatchEvent(new CustomEvent("mesh-message", { detail: {
+            direction: "submitted", from: radioNodeId || sender, to: "!ffffffff",
+            packetId: result.packetId, channelIndex: index, channel,
+            message: formattedMessage, timestamp: new Date().toISOString()
+        }}));
+
         output.textContent = JSON.stringify({
 
             channel: channel,
@@ -1447,4 +1480,40 @@ sendBtn.addEventListener("click", async () => {
 
     }
 
+});
+
+// Separate raw JSON path; ordinary Bluetooth text sending above is preserved.
+window.BrandonMeshRadio = Object.freeze({
+    getNodeId: () => radioNodeId,
+    async sendRawText(text) {
+        if (sending || connecting) throw new Error("Bluetooth is busy. Try again shortly.");
+        if (!meshDevice?.gatt?.connected || !toRadio) throw new Error("Connect Bluetooth first.");
+        if (!configComplete || selectedChannelIndex === null) throw new Error("Load and select a radio channel first.");
+        if (selectedChannel !== "SENG3240") throw new Error("Select SENG3240 before sending class pressure data.");
+        const index = selectedChannelIndex;
+        const channel = selectedChannel;
+        sending = true;
+        sendBtn.disabled = true;
+        try {
+            const deadline = Date.now() + 5000;
+            while (reading) {
+                if (Date.now() > deadline) throw new Error("Radio is busy reading packets.");
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            if (!meshDevice?.gatt?.connected || !toRadio) throw new Error("Radio disconnected.");
+            const result = createTextPacket(text, index);
+            await toRadio.writeValueWithResponse(result.packet);
+            document.dispatchEvent(new CustomEvent("mesh-message", { detail: {
+                direction: "submitted", from: radioNodeId || "Local radio", to: "!ffffffff",
+                packetId: result.packetId, channelIndex: index, channel,
+                message: text, timestamp: new Date().toISOString()
+            }}));
+            addLog("[BLE] Pressure JSON submitted to radio; mesh delivery unverified.");
+            return result;
+        } finally {
+            sending = false;
+            sendBtn.disabled = false;
+            if (meshDevice?.gatt?.connected) readRadioPackets();
+        }
+    }
 });

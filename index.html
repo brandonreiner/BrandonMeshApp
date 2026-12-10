@@ -28,13 +28,13 @@
 
     <!-- Channel Configuration -->
     <section>
-        <h2>2. Add Channel</h2>
+        <h2>2. Select Channel</h2>
 
         <input id="channelName"
                placeholder="Enter channel name">
 
         <button id="addChannelBtn">
-            Add Channel
+            Select Channel
         </button>
 
         <p id="channelStatus">No channel selected</p>
@@ -51,13 +51,77 @@
                   placeholder="Enter your message"></textarea>
 
         <button id="sendBtn">
-            Send Message
+            Send via Bluetooth
         </button>
+        <button id="mqttSendTextBtn">Send via MQTT</button>
 
         <pre id="output"></pre>
     </section>
 
+    <section aria-labelledby="mqttHeading">
+        <h2 id="mqttHeading">4. Class MQTT Connection</h2>
+        <p>Encrypted Meshtastic messaging on SENG3240. MQTT can connect without Bluetooth.</p>
+        <label for="brokerUrl">Broker WebSocket URL</label>
+        <input id="brokerUrl" value="wss://jolly-star-7fed.chrisivongxay.workers.dev/mqtt" type="url" autocomplete="off">
+        <label for="mqttTopic">Topic root (use the same root on your dashboard)</label>
+        <input id="mqttTopic" value="msh/US" autocomplete="off">
+        <label for="mqttChannel">MQTT channel</label>
+        <input id="mqttChannel" value="SENG3240" autocomplete="off">
+        <label for="mqttUsername">MQTT username (optional)</label>
+        <input id="mqttUsername" value="meshdev" autocomplete="off">
+        <label for="mqttPassword">MQTT password (optional, never saved)</label>
+        <input id="mqttPassword" type="password" autocomplete="off">
+        <label for="mqttPsk">Channel key (full Base64 PSK; never saved)</label>
+        <input id="mqttPsk" type="password" autocomplete="off" placeholder="Enter your 16-byte or 32-byte channel key">
+        <label for="mqttNodeId">MQTT sender radio ID</label>
+        <input id="mqttNodeId" autocomplete="off" placeholder="!1234abcd (loaded from Bluetooth when available)">
+        <p id="radioIdentity">Radio identity not loaded. Enter your actual radio ID for MQTT-only use.</p>
+        <button id="mqttConnectBtn">Connect MQTT</button>
+        <button id="mqttDisconnectBtn" disabled>Disconnect MQTT</button>
+        <p id="mqttStatus" role="status">MQTT disconnected</p>
+        <label class="check-label"><input id="forwardBle" type="checkbox"> Forward received Bluetooth text from the matching channel to MQTT</label>
+        <p>Forwarding is optional and requires both connections to remain active. Keep Bluefy open and the phone awake. Incoming MQTT messages are never automatically transmitted by Bluetooth.</p>
+    </section>
+    <section aria-labelledby="pressureHeading">
+        <h2 id="pressureHeading">5. Barometric Pressure</h2>
+        <p>Manual test reading in hPa. No physical pressure sensor is connected through this form.</p>
+        <label for="sensorNodeId">Application identity (separate from the radio ID)</label>
+        <input id="sensorNodeId" value="brandon" maxlength="64">
+        <label for="pressureValue">Pressure (hPa)</label>
+        <input id="pressureValue" type="number" value="1013.25" min="0.01" max="2000" step="any">
+        <pre id="pressurePreview" aria-label="Pressure payload preview"></pre>
+        <button id="pressureBleBtn">Send pressure via Bluetooth</button>
+        <button id="pressureMqttBtn">Send pressure via MQTT</button>
+        <p id="pressureStatus" role="status">Test reading ready; not submitted.</p>
+    </section>
+    <section aria-labelledby="dashboardHeading">
+        <h2 id="dashboardHeading">6. Live Dashboard</h2>
+        <div class="pressure-summary"><strong id="latestPressure">— hPa</strong><p id="pressureMeta">No received pressure readings yet.</p></div>
+        <div class="metrics">
+            <div><strong id="meshCount">0</strong><span>Radio received</span></div>
+            <div><strong id="publishedCount">0</strong><span>Broker acknowledged</span></div>
+            <div><strong id="mqttCount">0</strong><span>MQTT received</span></div>
+            <div><strong id="skippedCount">0</strong><span>MQTT decode/send errors</span></div>
+        </div>
+        <label for="dashboardFilter">Filter messages by channel, node, or text</label>
+        <input id="dashboardFilter" type="search" placeholder="All messages">
+        <p id="dashboardEmpty">No messages yet. Connect Bluetooth on your phone, or MQTT on your dashboard.</p>
+        <div id="dashboardMessages" aria-live="polite"></div>
+        <button id="clearDashboard">Clear dashboard</button>
+    </section>
+    <section aria-labelledby="apiHeading">
+        <h2 id="apiHeading">7. Class API Verification</h2>
+        <label for="apiUrl">Latest readings API (GET only)</label>
+        <input id="apiUrl" type="url" value="https://nodered.nicktorstenson.com/sensor-api">
+        <button id="apiRefreshBtn">Check class API</button>
+        <label class="check-label"><input id="apiAutoRefresh" type="checkbox"> Refresh every 30 seconds while this page is visible</label>
+        <p id="apiStatus" role="status">API not checked. MQTT acknowledgment alone does not confirm gateway or API delivery.</p>
+        <pre id="apiResult"></pre>
+    </section>
     <script src="script.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+    <script src="mesh-mqtt.js"></script>
+    <script src="bridge.js"></script>
 
 </body>
 </html>
