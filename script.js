@@ -596,6 +596,7 @@ function decodeMeshPacket(bytes) {
         direction: "received", from: nodeId, to: "!ffffffff",
         packetId, channelIndex,
         viaMqtt: Boolean(getField(fields, 14) ?? 0),
+        decodedData: decodedBytes.slice(),
         channel: channels.get(channelIndex)?.name || "Channel " + channelIndex,
         message: text, timestamp: new Date().toISOString()
     }}));

@@ -34,12 +34,16 @@ window.BrandonMeshProtocol = (() => {
         raw.fill(0);
         return Object.freeze({ key, hash });
     }
-    async function encode({ text, from, packetId, channel, keyInfo }) {
+    async function encode({ text, from, packetId, channel, keyInfo, dataBytes, gateway = from }) {
         const sender = parseNode(from);
         uint32(packetId, "packet ID", true);
         const payload = encoder.encode(text);
         if (!payload.length || payload.length > 233) throw new Error("MQTT text must contain 1–233 UTF-8 bytes.");
-        const data = new Uint8Array([...encodeVarintField(1, 1), ...encodeBytesField(2, payload)]);
+        parseNode(gateway);
+        // A relayed packet keeps the exact original Data bytes and nonce. Rebuilding
+        // Data could change plaintext under a nonce already used by the radio.
+        const data = dataBytes || new Uint8Array([...encodeVarintField(1, 1), ...encodeBytesField(2, payload)]);
+        if (!(data instanceof Uint8Array) || data.length > 300) throw new Error("Invalid radio Data bytes.");
         const encrypted = new Uint8Array(await crypto.subtle.encrypt(
             { name: "AES-CTR", counter: nonce(packetId, sender), length: 64 }, keyInfo.key, data));
         const packet = [
@@ -49,7 +53,7 @@ window.BrandonMeshProtocol = (() => {
         ];
         return new Uint8Array([
             ...encodeBytesField(1, packet), ...encodeBytesField(2, encoder.encode(channel)),
-            ...encodeBytesField(3, encoder.encode(from.toLowerCase()))
+            ...encodeBytesField(3, encoder.encode(gateway.toLowerCase()))
         ]);
     }
     async function decode(bytes, channel, keyInfo) {

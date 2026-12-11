@@ -1,41 +1,31 @@
 ﻿# Brandon Mesh App
 
-Static Meshtastic Bluetooth messaging with a Bluefy phone-to-MQTT bridge and live dashboard.
+Meshtastic Bluetooth messaging, class-compatible encrypted MQTT, and a manual barometric-pressure dashboard. Static HTML/JavaScript; no build step.
 
 ## Phone setup
 
-1. Serve the app over HTTPS (for example, GitHub Pages) and open it in Bluefy.
-2. Connect the radio and select its existing channel, such as SENG3240. The channel button selects a radio channel; it does not create one.
-3. Enter your broker's secure MQTT WebSocket URL, including port and path, for example `wss://YOUR-HOST:8884/mqtt`. Get the actual endpoint from your provider. MQTT TCP endpoints on port 1883 or 8883 do not work in browsers.
-4. Enter broker credentials if required, choose a topic root, and press Connect MQTT. Settings and credentials stay in memory and must be entered again after reloading.
-5. Keep Bluefy in the foreground, the phone awake, and both connections active. Locking the phone or backgrounding the browser can suspend the bridge. This is not an always-on gateway.
+1. Deploy index.html, style.css, script.js, mesh-mqtt.js, and bridge.js together to GitHub Pages or another HTTPS host. Reload the app in Bluefy.
+2. Connect the radio and select its existing SENG3240 channel. Existing Bluetooth text messaging remains available.
+3. Under Class MQTT Connection, confirm the endpoint, msh/US root, SENG3240 channel, and meshdev username. The endpoint is taken from Christian's class reference project; availability and access still require live testing.
+4. Enter the broker password and full Base64 channel PSK privately in the app. Do not commit them or add them to URLs. Only full 16-byte or 32-byte PSKs are supported. Password and key inputs clear when a connection starts; credentials stay in memory for the active session and are never written to browser storage.
+5. The MQTT sender ID loads from Bluetooth radio configuration. For MQTT-only use, enter your actual !xxxxxxxx radio ID; the Bluetooth device name suffix alone is insufficient. The application payload identity is separately set to brandon.
+6. Connect MQTT, then use Send pressure via MQTT with the manual 1013.25 hPa test value. UTC timestamps are generated on send. The separate Bluetooth pressure button sends raw JSON without a sender prefix. This form does not read a physical sensor.
+7. Check class API after allowing time for gateway forwarding. It issues GET requests only, never uploads by HTTP. A matching node, value, and timestamp confirms observation in the API, not which gateway route delivered it.
 
-All decoded broadcast text messages received over Bluetooth, across configured channels, are published. Local text submissions are also published with direction `submitted`; successful Bluetooth writes do not verify mesh delivery. Encrypted packets, direct messages, locations, and telemetry are not forwarded by this version.
+## Transport and dashboard
 
-## Desktop dashboard
+MQTT subscribes to msh/US/2/e/SENG3240/# and publishes binary Meshtastic ServiceEnvelope packets under msh/US/2/e/SENG3240/!<gateway-radio-id>. Data(TEXT_MESSAGE_APP) is encrypted with AES-CTR using the Meshtastic packet-ID/sender nonce and channel hash. The old custom brandonmesh.text.v1/events transport is no longer used.
 
-Open the same page on a desktop and connect MQTT with the same broker and topic root. Bluetooth is not required on the desktop. The dashboard shows the latest 200 unique events, with channel/node/text filtering. Counters describe the current page session. Clearing the dashboard removes displayed rows without resetting counters.
+Ordinary text can be sent separately by Bluetooth or MQTT. Pressure uses node_id, timestamp, and data_packs with variable barometric_pressure and a numeric hPa value. Existing Bluetooth ordinary-text messages keep their sender prefix; sensor JSON does not have one. Bluetooth retains its existing 200-byte text limit; MQTT permits up to 233 payload bytes.
 
-Events use QoS 1, are not retained, and go to `<root>/events/<channelIndex>`. Dashboards subscribe to `<root>/events/+`. Give the phone publish and subscribe access to those topics; dashboard-only accounts need subscribe access. MQTT never triggers radio transmission. Only connect a broker you intend to share mesh text with; use a private topic namespace and access controls.
+Bluetooth-to-MQTT forwarding is optional and off initially. Enable it only when acting as the phone bridge. It forwards matching-channel received broadcast text, retaining the original sender, packet ID, and complete decoded Data bytes. It skips packets marked via MQTT and suppresses duplicates. MQTT reception never automatically writes to the radio. Keep Bluefy in the foreground and the phone awake; background suspension can stop the bridge.
 
-Example event:
+The dashboard shows up to 200 messages and the latest received pressure. It merges duplicate packet identities from Bluetooth and MQTT with bounded history. Local send success, MQTT broker acknowledgment, received broker messages, and class API observation are distinct states. QoS 1 publishes are not retained. New messages received while offline are not queued; already submitted publishes can finish after reconnect. An acknowledgment timeout means delivery is unknown, so avoid repeatedly resending a test without checking.
 
-```json
-{
-  "schema": "brandonmesh.text.v1",
-  "bridgeId": "bridge-0123456789abcdef",
-  "eventId": "bridge-0123456789abcdef:1",
-  "direction": "received",
-  "from": "!12347a68",
-  "to": "!ffffffff",
-  "packetId": 12345,
-  "channelIndex": 1,
-  "channel": "SENG3240",
-  "message": "Hello from the mesh",
-  "timestamp": "2026-12-09T21:00:00.000Z"
-}
-```
+API checking supports common timestamped record-array and nested pressure shapes and shows the raw JSON if the schema differs. Browser access requires API CORS support. An absent reading does not prove barometric_pressure is unsupported. Neither the class receiver's current allowlist nor MQTT-to-API forwarding has been verified. No history endpoint or separate HTTP upload is needed for the initial live test.
 
-Radio messages arriving while MQTT is disconnected are displayed locally and counted as Not forwarded; they are not queued. Already submitted QoS 1 publishes may be retried by MQTT.js until acknowledged. Broker acknowledged means the broker acknowledged the publish, not that another dashboard or mesh node received it. Dashboard subscriptions resume after reconnect. Packet identity suppresses duplicates with a bounded history; this is not durable storage or historical replay.
+No secrets are included. MQTT.js 5.10.4 loads from jsDelivr and requires internet access. Nothing connects or publishes automatically on page load. The optional API refresh checkbox performs GET requests every 30 seconds while the page is visible.
 
-The pinned MQTT.js browser bundle loads from jsDelivr; internet access is needed. No backend or build step is required. Deploy index.html, style.css, script.js, and bridge.js together, then reload both phone and desktop.
+## Validation
+
+Run `node tests/mesh.test.cjs` with Node.js. Tests use synthetic keys and simulated Bluetooth, MQTT, and API responses. They cover an independent AES-CTR ciphertext comparison, pressure validation, class topics, raw Bluetooth JSON, preservation of ordinary text sending, and timestamp-sensitive API matching. Live Bluefy, broker, gateway, and API verification remain separate deployment checks.
