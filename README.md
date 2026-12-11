@@ -24,7 +24,9 @@ The dashboard shows up to 200 messages and the latest received pressure. It merg
 
 API checking supports common timestamped record-array and nested pressure shapes and shows the raw JSON if the schema differs. Browser access requires API CORS support. An absent reading does not prove barometric_pressure is unsupported. Neither the class receiver's current allowlist nor MQTT-to-API forwarding has been verified. No history endpoint or separate HTTP upload is needed for the initial live test.
 
-No secrets are included. MQTT.js 5.10.4 loads from jsDelivr and requires internet access. Nothing connects or publishes automatically on page load. The optional API refresh checkbox performs GET requests every 30 seconds while the page is visible.
+No secrets are included. MQTT.js 5.10.4 loads from jsDelivr and requires internet access. MQTT never connects or publishes automatically on page load. Class API refresh is enabled initially and performs GET requests once per second while the page is visible, with at most one request in progress. Uncheck the refresh checkbox to pause. Slow requests reduce the effective refresh rate; backgrounding Bluefy also pauses refresh.
+
+The class sensor cards show all twelve assigned variables, including verification key, both temperatures, ambient humidity, pressure, both soil moisture readings, door state, light, school presence, air quality, and grade. Null or absent values display No reading; zero and false remain valid readings. Each card shows source and measurement timestamp separately from the last API check time. Unchanged cards are preserved between polls. Pressure uses hPa; other numeric measurements retain the API value without assuming units. No Bluetooth or MQTT connection is required to view the API dashboard.
 
 ## Validation
 

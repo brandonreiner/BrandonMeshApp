@@ -16,7 +16,7 @@ class Element {
     setAttribute() {}
 }
 function setup() {
-    const elements=new Map(), document=new Element(), sent=[], requests=[], subscriptions=[];
+    const elements=new Map(), document=new Element(), sent=[], requests=[], subscriptions=[], timers=[];
     const $=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
     Object.assign(document,{getElementById:$,createElement:()=>new Element(),body:new Element()});
     for(const [id,value] of Object.entries({brokerUrl:'wss://example.invalid/mqtt',mqttTopic:'msh/US',mqttChannel:'SENG3240',
@@ -24,7 +24,7 @@ function setup() {
         sensorNodeId:'brandon',pressureValue:'1013.25',apiUrl:'https://example.invalid/sensor-api'}))$(id).value=value;
     let client, api=[];
     const context=vm.createContext({document,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Uint32Array,DataView,ArrayBuffer,
-        URL,AbortController,setTimeout,clearTimeout,setInterval:()=>0,location:{protocol:'https:'},navigator:{},
+        URL,AbortController,setTimeout,clearTimeout,setInterval:(fn,ms)=>{timers.push({fn,ms});return timers.length;},location:{protocol:'https:'},navigator:{},
         console:{log(){},table(){},error(){}},atob:globalThis.atob,CustomEvent:class{constructor(type,o){this.type=type;this.detail=o.detail;}},
         alert:message=>{throw Error(message);},fetch:async(url,options)=>{requests.push(options);return{ok:true,text:async()=>JSON.stringify(api)};},
         mqtt:{connect(){const handlers={};client={connected:false,on:(name,fn)=>{handlers[name]=fn;},
@@ -33,7 +33,7 @@ function setup() {
     context.window=context;
     const run=code=>vm.runInContext(code,context);
     for(const file of ['script.js','mesh-mqtt.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
-    return{$,run,context,sent,requests,subscriptions,setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
+    return{$,run,context,sent,requests,subscriptions,timers,setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
 }
 test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
     const h=setup(),p=h.context.BrandonMeshProtocol;
@@ -92,4 +92,37 @@ test('Bluetooth pressure remains raw JSON and existing text retains its sender p
     h.$('senderName').value='Brandon R';h.$('message').value='Existing text';await h.$('sendBtn').fire('click');
     assert.equal(decode(1),'Brandon R: Existing text');
     h.run("selectedChannel='Other';");await assert.rejects(()=>h.context.BrandonMeshRadio.sendRawText('{}'),/SENG3240/);
+});
+
+test('class dashboard shows all variables including false, zero, strings and missing values',async()=>{
+    const h=setup();
+    h.setApi({values:{barometric_pressure:1013.25,door_open:0,is_at_school:false,grade:'C',light_level:0,
+        verification_key:'<img src=x>',air_quality:null},meta:{barometric_pressure:{node_id:'brandon',timestamp:'2026-12-11T04:05:09Z'}}});
+    await h.$('apiRefreshBtn').fire('click');
+    const cards=h.$('classSensors').children;
+    assert.equal(cards.length,12);
+    const card=label=>cards.find(item=>item.children[0].textContent.startsWith(label+' ·'));
+    assert.equal(card('Barometric pressure').children[1].textContent,'1013.25 hPa');
+    assert.match(card('Barometric pressure').children[2].textContent,/brandon/);
+    assert.equal(card('Door').children[1].textContent,'Closed');
+    assert.equal(card('At school').children[1].textContent,'No');
+    assert.equal(card('Light level').children[1].textContent,'0');
+    assert.equal(card('Air quality').children[1].textContent,'No reading');
+    assert.equal(card('Grade').children[1].textContent,'C');
+    assert.equal(card('Verification key').children[1].textContent,'<img src=x>');
+    await h.$('apiRefreshBtn').fire('click');assert.equal(h.$('classSensors').children[0],cards[0]);
+});
+
+test('one-second refresh pauses when hidden or disabled and never overlaps requests',async()=>{
+    const h=setup(),timer=h.timers.find(item=>item.ms===1000);
+    assert.ok(timer);
+    await timer.fn();assert.equal(h.requests.length,0);
+    h.$('apiAutoRefresh').checked=true;await timer.fn();assert.equal(h.requests.length,1);
+    h.context.document.hidden=true;await timer.fn();assert.equal(h.requests.length,1);
+    h.context.document.hidden=false;
+    let release, calls=0;
+    h.context.fetch=async()=>{calls++;return await new Promise(resolve=>{release=()=>resolve({ok:true,text:async()=>'{}'});});};
+    const pending=timer.fn();await timer.fn();assert.equal(calls,1);
+    release();await pending;
+    h.$('apiAutoRefresh').checked=false;await timer.fn();assert.equal(calls,1);
 });

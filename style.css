@@ -85,4 +85,11 @@ button:disabled { opacity: .5; cursor: default; }
 .pressure-summary strong { font-size: 32px; color: #14532d; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
 :focus-visible { outline: 3px solid #d97706; outline-offset: 3px; }
+.class-sensors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sensor-card { padding: 16px; background: #f1f5f9; border: 1px solid #dce4ed; border-radius: 8px; overflow-wrap: anywhere; }
+.sensor-card h4 { font-size: 15px; color: #17365d; margin: 0 0 12px; }
+.sensor-card strong { display: block; font-size: 23px; margin-bottom: 12px; }
+.sensor-card small { display: block; font-size: 14px; line-height: 1.5; color: #465467; }
+.sensor-missing { color: #64748b; font-size: 18px !important; font-weight: normal; }
+@media (max-width: 420px) { .class-sensors { grid-template-columns: 1fr; } }
 

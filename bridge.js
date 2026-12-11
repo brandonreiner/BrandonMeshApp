@@ -10,6 +10,52 @@
     let client = null, config = null, generation = 0, connecting = false, mqttBusy = false;
     let lastSubmission = null, apiBusy = false, latestPressureTime = -Infinity;
     let decodeQueue = Promise.resolve(), decodePending = 0;
+    const classVariables = [
+        ["verification_key", "Verification key", "Christian"],
+        ["ambient_temperature", "Ambient temperature", "Brandon"],
+        ["ambient_humidity", "Ambient humidity", "Brandon"],
+        ["barometric_pressure", "Barometric pressure", "Brandon"],
+        ["soil_humidity", "Soil moisture 1", "John"],
+        ["soil_humidity_2", "Soil moisture 2", "Ahmed"],
+        ["door_open", "Door", "Jose"],
+        ["light_level", "Light level", "Ed"],
+        ["temperature", "Temperature", "Ed"],
+        ["is_at_school", "At school", "Vincent"],
+        ["air_quality", "Air quality", "Nick"],
+        ["grade", "Grade", "Jenni"]
+    ];
+    let classSnapshot = "";
+    function renderClassSensors(data = {}) {
+        const values = data.values || {}, metadata = data.meta || {};
+        const snapshot = JSON.stringify(classVariables.map(([key]) => [values[key] ?? null, metadata[key] ?? null]));
+        if (snapshot === classSnapshot) return; // Avoid rebuilding unchanged cards every second.
+        classSnapshot = snapshot;
+        $("classSensors").replaceChildren();
+        for (const [key, label, owner] of classVariables) {
+            const card = document.createElement("article");
+            card.className = "sensor-card";
+            const title = document.createElement("h4");
+            title.textContent = label + " · " + owner;
+            const reading = document.createElement("strong");
+            const value = values[key];
+            const missing = value === null || value === undefined;
+            let formatted = missing ? "No reading" : typeof value === "object" ? JSON.stringify(value) : String(value);
+            if (!missing && key === "barometric_pressure") formatted += " hPa";
+            if (key === "door_open" && [true, false, 1, 0].includes(value)) formatted = value ? "Open" : "Closed";
+            if (key === "is_at_school" && [true, false, 1, 0].includes(value)) formatted = value ? "Yes" : "No";
+            reading.textContent = formatted;
+            reading.className = missing ? "sensor-missing" : "sensor-value";
+            const source = document.createElement("small");
+            const meta = metadata[key];
+            const time = typeof meta?.timestamp === "string" ? Date.parse(meta.timestamp) : NaN;
+            source.textContent = missing ? "No value reported by the class API"
+                : (typeof meta?.node_id === "string" ? meta.node_id : "Unknown source") + " · " +
+                  (Number.isFinite(time) ? "Reading: " + new Date(time).toLocaleString() : "Reading time unavailable");
+            card.append(title, reading, source);
+            $("classSensors").appendChild(card);
+        }
+    }
+    renderClassSensors();
     const settingIds = ["brokerUrl", "mqttTopic", "mqttChannel", "mqttUsername", "mqttPassword", "mqttPsk", "mqttNodeId"];
     function increment(key) { $(key).textContent = String(++counts[key]); }
     function log(message) { if (typeof addLog === "function") addLog(message); }
@@ -291,6 +337,9 @@
             const text = await response.text();
             if (text.length > 1000000) throw new Error("API response too large to display.");
             const data = JSON.parse(text);
+            renderClassSensors(data);
+            $("classRefreshStatus").textContent = "Class API checked at " + new Date().toLocaleTimeString() +
+                ". Each card shows when its reading was recorded.";
             $("apiResult").textContent = JSON.stringify(data, null, 2).slice(0, 30000);
             const readings = apiPressures(data);
             const newest = [...readings].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
@@ -304,13 +353,18 @@
                 : lastSubmission ? "API reachable; latest submitted test has not been matched. This alone does not prove the variable is unsupported."
                 : "API reachable. " + (readings.length ? "Pressure readings found; no local test submitted yet." : "No timestamped pressure records recognized; raw response shown below.");
         } catch (error) {
+            $("classRefreshStatus").textContent = "Class API refresh failed. Previously displayed readings may be out of date.";
             $("apiStatus").textContent = error.name === "AbortError" ? "API check timed out; delivery remains unverified."
                 : error instanceof TypeError ? "Cannot read API from this browser. Check network availability and API CORS permissions; delivery remains unverified."
                 : error instanceof SyntaxError ? "API did not return JSON; delivery remains unverified." : error.message;
         } finally { clearTimeout(timer); apiBusy = false; $("apiRefreshBtn").disabled = false; }
     }
     $("apiRefreshBtn").addEventListener("click", checkApi);
-    setInterval(() => { if ($("apiAutoRefresh").checked && !document.hidden) checkApi(); }, 30000);
+    const refreshIfVisible = () => { if ($("apiAutoRefresh").checked && !document.hidden) return checkApi(); };
+    setInterval(refreshIfVisible, 1000);
+    $("apiAutoRefresh").addEventListener("change", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    refreshIfVisible();
     $("dashboardFilter").addEventListener("input", render);
     $("clearDashboard").addEventListener("click", () => {
         rows.length = 0;

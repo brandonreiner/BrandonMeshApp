@@ -7,7 +7,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
     <title>Brandon Mesh App</title>
-    <link rel="stylesheet" href="style.css?v=20261210-mqtt1">
+    <link rel="stylesheet" href="style.css?v=20261210-dashboard1">
 </head>
 
 <body>
@@ -96,6 +96,10 @@
     </section>
     <section aria-labelledby="dashboardHeading">
         <h2 id="dashboardHeading">6. Live Dashboard</h2>
+        <h3>Class sensor values</h3>
+        <p id="classRefreshStatus" role="status">Waiting for the class API. Values update every second while refresh is enabled and this page is visible.</p>
+        <div id="classSensors" class="class-sensors"></div>
+        <h3>Pressure and message activity</h3>
         <div class="pressure-summary"><strong id="latestPressure">— hPa</strong><p id="pressureMeta">No received pressure readings yet.</p></div>
         <div class="metrics">
             <div><strong id="meshCount">0</strong><span>Radio received</span></div>
@@ -114,14 +118,14 @@
         <label for="apiUrl">Latest readings API (GET only)</label>
         <input id="apiUrl" type="url" value="https://nodered.nicktorstenson.com/sensor-api">
         <button id="apiRefreshBtn">Check class API</button>
-        <label class="check-label"><input id="apiAutoRefresh" type="checkbox"> Refresh every 30 seconds while this page is visible</label>
+        <label class="check-label"><input id="apiAutoRefresh" type="checkbox" checked> Refresh every second while this page is visible</label>
         <p id="apiStatus" role="status">API not checked. MQTT acknowledgment alone does not confirm gateway or API delivery.</p>
         <pre id="apiResult"></pre>
     </section>
     <script src="script.js?v=20261210-mqtt1"></script>
     <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
     <script src="mesh-mqtt.js?v=20261210-mqtt1"></script>
-    <script src="bridge.js?v=20261210-mqtt2"></script>
+    <script src="bridge.js?v=20261210-dashboard1"></script>
 
 </body>
 </html>
