@@ -66,6 +66,17 @@ test('MQTT pressure uses class topics and API verification requires matching tim
     h.setApi([{...payload,timestamp:'2020-01-01T00:00:00Z'}]);await h.$('apiRefreshBtn').fire('click');
     assert.match(h.$('apiStatus').textContent,/not been matched/);
     h.setApi([payload]);await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/Matching identity/);
+    const classResponse = {values:{barometric_pressure:1013.25},meta:{barometric_pressure:{
+        node_id:'brandon',timestamp:new Date(Date.parse(payload.timestamp)+51).toISOString()}}};
+    h.setApi(classResponse);await h.$('apiRefreshBtn').fire('click');
+    assert.match(h.$('apiStatus').textContent,/Matching identity/);
+    assert.equal(h.$('latestPressure').textContent,'1013.25 hPa');
+    h.setApi({...classResponse,meta:{barometric_pressure:{node_id:'brandon',timestamp:'2020-01-01T00:00:00Z'}}});
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
+    h.setApi({...classResponse,values:{barometric_pressure:null}});
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
+    h.setApi({...classResponse,meta:{barometric_pressure:{node_id:'other',timestamp:payload.timestamp}}});
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
     assert.ok(h.requests.every(request=>request.method==='GET'));
     client.emit('connect');assert.equal(h.subscriptions.length,2);
     await h.$('mqttDisconnectBtn').fire('click');assert.equal(h.$('mqttConnectBtn').disabled,false);

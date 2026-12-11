@@ -247,6 +247,15 @@
     // Recognize common latest/history shapes; expose raw JSON if the schema differs.
     function apiPressures(data) {
         const found = [];
+        // The class API separates numeric values from their source metadata.
+        // Join by variable name before applying identity/timestamp matching.
+        const value = data?.values?.barometric_pressure;
+        const meta = data?.meta?.barometric_pressure;
+        if (typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 2000 &&
+            typeof meta?.node_id === "string" && typeof meta.timestamp === "string" &&
+            Number.isFinite(Date.parse(meta.timestamp))) {
+            found.push({ node: meta.node_id.toLowerCase(), value, timestamp: meta.timestamp });
+        }
         let visited = 0;
         function visit(value, node = "", timestamp = "", depth = 0, pressureField = false) {
             if (++visited > 10000 || depth > 12 || value == null) return;
