@@ -91,6 +91,14 @@ button[aria-pressed=true] { background: #17365d; color: white; }
 .history-panel { flex-shrink: 0; }
 .history-panel select { max-width: 65%; padding: 5px; border: 1px solid #becbd9; border-radius: 5px; font: inherit; font-size: 13px; }
 #historyChart { display: block; width: 100%; height: 150px; }
+#historyDialog #historyChart { height: 260px; }
+#historyDialog { width: min(900px, 94vw); max-height: 90dvh; overflow: auto; padding: 20px; border: 1px solid #becbd9; border-radius: 12px; color: #20344a; }
+#historyDialog::backdrop { background: #10243a99; }
+#historyDialog .history-table { max-height: 260px; }
+.mini-history { display: block; width: 100%; min-width: 0; padding: 0; margin-top: 5px; background: transparent; color: #52677e; text-align: left; border-radius: 5px; }
+.mini-history:hover { background: #e3ecfa; }
+.mini-history canvas { width: 100%; height: 62px; display: block; }
+.mini-caption { display: block; font-size: 10px; overflow-wrap: anywhere; padding: 3px; }
 #historyCurrent { font-size: 14px; overflow-wrap: anywhere; }
 #historyNote { font-size: 11px; margin-bottom: 0; }
 .history-table { max-height: 180px; overflow: auto; }

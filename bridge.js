@@ -55,6 +55,7 @@
         for (const [key, label, owner] of classVariables) {
             const card = document.createElement("article");
             card.className = "sensor-card";
+            card.dataset && (card.dataset.historyId = "api:" + key);
             const title = document.createElement("h4");
             title.textContent = label + " · " + owner;
             const reading = document.createElement("strong");
