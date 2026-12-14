@@ -1,18 +1,32 @@
 ﻿# Brandon Mesh App
 
-Meshtastic Bluetooth messaging, class-compatible encrypted MQTT, and a manual barometric-pressure dashboard. Static HTML/JavaScript; no build step.
+Meshtastic Bluetooth messaging, class-compatible encrypted MQTT, physical environment telemetry, and a class dashboard. Static HTML/JavaScript; no build step.
 
 ## Phone setup
 
-1. Deploy index.html, style.css, script.js, mesh-mqtt.js, and bridge.js together to GitHub Pages or another HTTPS host. Reload the app in Bluefy.
+1. Deploy index.html, style.css, script.js, mesh-mqtt.js, environment.js, physical-sensors.js, and bridge.js together to GitHub Pages or another HTTPS host. Reload the app in Bluefy.
 2. Connect the radio and select its existing SENG3240 channel. Existing Bluetooth text messaging remains available.
 3. Under Class MQTT Connection, confirm the endpoint, msh/US root, SENG3240 channel, and meshdev username. The endpoint is taken from Christian's class reference project; availability and access still require live testing.
 4. Enter the broker password and full Base64 channel PSK privately in the app. Do not commit them or add them to URLs. Only full 16-byte or 32-byte PSKs are supported. Password and key inputs clear when a connection starts; credentials stay in memory for the active session and are never written to browser storage.
 5. The MQTT sender ID loads from Bluetooth radio configuration. For MQTT-only use, enter your actual !xxxxxxxx radio ID; the Bluetooth device name suffix alone is insufficient. The application payload identity is separately set to brandon.
-6. Connect MQTT, then use Send pressure via MQTT with the manual 1013.25 hPa test value. UTC timestamps are generated on send. The separate Bluetooth pressure button sends raw JSON without a sender prefix. This form does not read a physical sensor.
+6. Connect Bluetooth to the configured LILYGO TBEAM S3 CORE (!89ac7721) and connect MQTT with the same radio ID. Automatic physical pressure publishing is initially enabled. Wait for a new environment sample. Manual entry remains inside the collapsed Manual / simulated pressure test section; it has no prefilled measurement.
 7. Check class API after allowing time for gateway forwarding. It issues GET requests only, never uploads by HTTP. A matching node, value, and timestamp confirms observation in the API, not which gateway route delivered it.
 
 ## Transport and dashboard
+
+## Physical environment integration
+
+The physical dashboard decodes TELEMETRY_APP (67) using the official [telemetry protobuf](https://github.com/meshtastic/protobufs/blob/master/meshtastic/telemetry.proto): Telemetry.time is fixed32 field 1, environment_metrics is field 3; the optional float32 fields are temperature 1, relative_humidity 2 and barometric_pressure 3. Missing fields remain missing, including valid zero humidity/temperature. Nonfinite or implausible fields are not published. DeviceMetrics and other variants are ignored. Only BLE packets whose sender and connected radio identity both equal !89ac7721 enter the physical view; unicast responses are supported. NodeInfo caches, MQTT echoes and packets marked via_mqtt never become physical input.
+
+Physical pressure is hPa. Radio temperature is retained in Celsius internally and converted to Fahrenheit for display. Relative humidity is percent. Automatic temperature and humidity uploads are disabled; Celsius/Fahrenheit requirements for the class API have not been confirmed by a class specification. User preference for Fahrenheit establishes local display only.
+
+New pressure samples are published as compact class JSON with node_id brandon, variable barometric_pressure, and the ORIGINAL radio measurement timestamp. New telemetry must arrive after radio configuration and the current MQTT connection, be at most 120 seconds old, have a known timestamp no more than 5 seconds ahead, and contain valid pressure. No displayed or offline sample is replayed when MQTT connects or publishing is re-enabled. Repeated timestamps/older readings are not new samples, even with different packet IDs; identical values with newer timestamps can be new measurements. Each timestamp is claimed before encryption or publication, with a nonsecret localStorage high-water mark where available. Failed or unknown sends are not automatically retried by the app. Already submitted QoS 1 traffic may be retried by MQTT.js with its original measurement timestamp. Run one bridge tab per radio; no cross-device distributed deduplication is claimed.
+
+The dedicated physical cards and log labels distinguish physical input from Manual / simulated test messages. Class API JSON does not contain provenance, so arbitrary API readings are not labeled physical. Sensor values may remain visible after disconnect but their original measurement time remains visible; they are not resubmitted. Local radio time must be valid and agree reasonably with the phone/computer clock.
+
+The firmware's [environment module](https://github.com/meshtastic/firmware/blob/master/src/modules/Telemetry/EnvironmentTelemetry.cpp) separates phone-only telemetry from the mesh update interval and supports an environment request/reply. Its [header](https://github.com/meshtastic/firmware/blob/master/src/modules/Telemetry/EnvironmentTelemetry.h) currently specifies a 60-second phone interval. Thus the configured 1800-second mesh broadcast interval need not change. The optional Request local environment telemetry button sends an empty environment_metrics selector with want_response to the own radio ID, hop limit 0, over BLE, at most once a minute. It does not write module configuration or broadcast a mesh request. Installed-firmware handling of this self-request must be verified on the hardware; no response is promised. Passive phone telemetry is the fallback. The dashboard's one-second API polling does not cause one-second sensor or mesh requests.
+
+## Existing messaging
 
 MQTT subscribes to msh/US/2/e/SENG3240/# and publishes binary Meshtastic ServiceEnvelope packets under msh/US/2/e/SENG3240/!<gateway-radio-id>. Data(TEXT_MESSAGE_APP) is encrypted with AES-CTR using the Meshtastic packet-ID/sender nonce and channel hash. The old custom brandonmesh.text.v1/events transport is no longer used.
 

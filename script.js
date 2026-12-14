@@ -7,6 +7,8 @@ let meshDevice = null;
 let meshServer = null;
 let meshService = null;
 let radioNodeId = "";
+let radioReadyAt = 0;
+let lastEnvironmentRequestAt = 0;
 
 let toRadio = null;
 let fromRadio = null;
@@ -544,6 +546,22 @@ function decodeMeshPacket(bytes) {
 
     const payload = getField(data, 2);
 
+    // Environment telemetry may be broadcast, phone-only, or a unicast reply.
+    // It must be handled before the existing broadcast-text filter.
+    if (portNum === 67 && payload instanceof Uint8Array && window.BrandonEnvironment &&
+        ("!" + from.toString(16).padStart(8, "0")) === window.BrandonEnvironment.OWN_NODE &&
+        radioNodeId === window.BrandonEnvironment.OWN_NODE) {
+        try {
+            const environment = window.BrandonEnvironment.decode(payload);
+            if (environment) document.dispatchEvent(new CustomEvent("mesh-environment", { detail: {
+                ...environment, from: radioNodeId, packetId, source: "BLE",
+                viaMqtt: Boolean(getField(fields, 14) ?? 0),
+                radioReady: configComplete, radioReadyAt, receivedAt: Date.now()
+            }}));
+        } catch { addLog("[BLE] Invalid environment telemetry ignored."); }
+        return;
+    }
+
     // Only process broadcast text messages
 
     if (
@@ -682,6 +700,8 @@ function processRadioPacket(bytes) {
                 if (configId === CONFIG_ID) {
 
                     configComplete = true;
+                    radioReadyAt = Date.now();
+                    document.dispatchEvent(new CustomEvent("mesh-ready", { detail: radioReadyAt }));
 
                     updateChannelList();
 
@@ -810,6 +830,8 @@ async function readRadioPackets() {
 function clearConnectionState() {
 
     radioNodeId = "";
+    radioReadyAt = 0;
+    lastEnvironmentRequestAt = 0;
     document.dispatchEvent(new CustomEvent("mesh-node", { detail: "" }));
 
     meshServer = null;
@@ -1486,6 +1508,39 @@ sendBtn.addEventListener("click", async () => {
 // Separate raw JSON path; ordinary Bluetooth text sending above is preserved.
 window.BrandonMeshRadio = Object.freeze({
     getNodeId: () => radioNodeId,
+    isReady: () => Boolean(meshDevice?.gatt?.connected && configComplete),
+    async requestEnvironment() {
+        if (sending || connecting) throw new Error("Bluetooth is busy. Try again shortly.");
+        if (!meshDevice?.gatt?.connected || !toRadio || !configComplete) throw new Error("Connect Bluetooth and wait for configuration first.");
+        if (radioNodeId !== window.BrandonEnvironment.OWN_NODE) throw new Error("Connect the configured physical radio !89ac7721.");
+        if (Date.now() - lastEnvironmentRequestAt < 60000) throw new Error("Wait 60 seconds between local telemetry requests.");
+        const packetId = crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+        // Empty environment_metrics selects the requested Telemetry oneof.
+        const data = [...encodeVarintField(1, 67), ...encodeBytesField(2, [0x1a, 0x00]), ...encodeVarintField(3, 1)];
+        const packet = new Uint8Array(encodeBytesField(1, [
+            ...encodeFixed32Field(2, parseInt(radioNodeId.slice(1), 16)),
+            ...encodeBytesField(4, data), ...encodeFixed32Field(6, packetId),
+            ...encodeVarintField(9, 0)
+        ]));
+        sending = true;
+        sendBtn.disabled = true;
+        try {
+            const deadline = Date.now() + 5000;
+            while (reading) {
+                if (Date.now() > deadline) throw new Error("Radio is busy reading packets.");
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            if (!meshDevice?.gatt?.connected || !toRadio) throw new Error("Radio disconnected.");
+            await toRadio.writeValueWithResponse(packet);
+            lastEnvironmentRequestAt = Date.now();
+            addLog("[BLE] Requested environment telemetry from the local node, hop limit 0; broadcast interval unchanged.");
+            return packetId;
+        } finally {
+            sending = false;
+            sendBtn.disabled = false;
+            if (meshDevice?.gatt?.connected) readRadioPackets();
+        }
+    },
     async sendRawText(text) {
         if (sending || connecting) throw new Error("Bluetooth is busy. Try again shortly.");
         if (!meshDevice?.gatt?.connected || !toRadio) throw new Error("Connect Bluetooth first.");
@@ -1506,6 +1561,7 @@ window.BrandonMeshRadio = Object.freeze({
             await toRadio.writeValueWithResponse(result.packet);
             document.dispatchEvent(new CustomEvent("mesh-message", { detail: {
                 direction: "submitted", from: radioNodeId || "Local radio", to: "!ffffffff",
+                measurementKind: "Manual / simulated test",
                 packetId: result.packetId, channelIndex: index, channel,
                 message: text, timestamp: new Date().toISOString()
             }}));

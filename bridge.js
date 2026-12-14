@@ -8,6 +8,7 @@
     const counts = { meshCount: 0, mqttCount: 0, publishedCount: 0, skippedCount: 0 };
     const clientId = "brandon-web-" + crypto.getRandomValues(new Uint32Array(2)).join("-");
     let client = null, config = null, generation = 0, connecting = false, mqttBusy = false;
+    let mqttConnectedAt = 0;
     let lastSubmission = null, apiBusy = false, latestPressureTime = -Infinity;
     let decodeQueue = Promise.resolve(), decodePending = 0;
     const classVariables = [
@@ -83,7 +84,8 @@
             const title = document.createElement("strong");
             title.textContent = row.channel + " · " + row.from;
             const meta = document.createElement("small");
-            meta.textContent = new Date(row.timestamp).toLocaleString() + " · " + [...row.sources].join(" + ") + " · " + row.delivery;
+            meta.textContent = new Date(row.timestamp).toLocaleString() + " · " + [...row.sources].join(" + ") +
+                " · " + (row.measurementKind || "Unclassified text/class payload") + " · " + row.delivery;
             const body = document.createElement("p");
             body.textContent = row.message;
             card.append(title, meta, body);
@@ -130,11 +132,13 @@
     async function publish(text, metadata = {}) {
         const active = client, settings = config;
         if (!active?.connected || !settings) throw new Error("Connect MQTT first.");
+        metadata.validate?.();
         const from = metadata.from || settings.node;
         const packetId = metadata.packetId || nextPacketId();
         const payload = await protocol.encode({ text, from, packetId, channel: settings.channel,
             keyInfo: settings.keyInfo, dataBytes: metadata.decodedData, gateway: settings.node });
         if (client !== active || config !== settings || !active.connected) throw new Error("MQTT disconnected before publishing.");
+        metadata.validate?.();
         const topic = settings.root + "/2/e/" + settings.channel + "/" + settings.node;
         return await new Promise((resolve, reject) => {
             let settled = false;
@@ -142,21 +146,38 @@
                 settled = true;
                 reject(new Error("No broker acknowledgment within 15 seconds; delivery is unknown. A queued publish may still complete."));
             }, 15000);
-            active.publish(topic, payload, { qos: 1, retain: false }, error => {
+            try { active.publish(topic, payload, { qos: 1, retain: false }, error => {
                 clearTimeout(timer);
                 if (!error) {
                     increment("publishedCount");
                     log("[MQTT] Broker acknowledged packet " + packetId + "; mesh/API delivery unverified.");
-                    display({ from, packetId, channel: settings.channel, message: text, timestamp: new Date().toISOString() },
+                    display({ from, packetId, channel: settings.channel, message: text, timestamp: new Date().toISOString(),
+                        measurementKind: metadata.measurementKind },
                         "MQTT TX", "Broker acknowledged; mesh/API delivery unverified");
                 }
                 if (settled) return;
                 settled = true;
                 if (error) reject(new Error("Broker publish failed. Check connection and topic permissions."));
                 else resolve({ from, packetId });
-            });
+            }); } catch {
+                clearTimeout(timer);
+                settled = true;
+                reject(new Error("MQTT publish could not be submitted."));
+            }
         });
     }
+    window.BrandonPhysical.start({
+        radio,
+        connection: () => ({ connected: Boolean(client?.connected), since: mqttConnectedAt,
+            channel: config?.channel, node: config?.node, radioId: radio.getNodeId(), radioReady: radio.isReady() }),
+        async publishPressure(sample, validate) {
+            const payload = protocol.buildPressure("brandon", sample.pressureHpa, new Date(sample.time * 1000));
+            try { await publish(JSON.stringify(payload), { measurementKind: "Physical sensor", validate }); }
+            catch (error) { increment("skippedCount"); throw error; }
+            lastSubmission = { node: "brandon", timestamp: payload.timestamp, value: sample.pressureHpa };
+            log("[SENSOR] Physical pressure published using radio measurement time; temperature and humidity remain local.");
+        }
+    });
     document.addEventListener("mesh-message", event => {
         const message = event.detail;
         if (message.direction === "received") increment("meshCount");
@@ -202,6 +223,7 @@
             status("MQTT connecting…");
             active.on("connect", () => {
                 if (client !== active) return;
+                mqttConnectedAt = Date.now();
                 const topic = root + "/2/e/" + channel + "/#";
                 active.subscribe(topic, { qos: 1 }, (error, granted) => {
                     if (client !== active) return;
@@ -211,7 +233,7 @@
                 });
             });
             active.on("error", () => { if (client === active) status("MQTT error. Check endpoint, credentials, and permissions; retrying."); });
-            active.on("close", () => { if (client === active) status("MQTT offline; reconnecting. New Bluetooth messages are not queued."); });
+            active.on("close", () => { if (client === active) { mqttConnectedAt = 0; status("MQTT offline; reconnecting. New Bluetooth messages are not queued."); } });
             active.on("reconnect", () => { if (client === active) status("MQTT reconnecting…"); });
             const settings = config;
             active.on("message", (topic, payload) => {
@@ -239,6 +261,7 @@
         const previous = client;
         client = null;
         config = null;
+        mqttConnectedAt = 0;
         previous?.end(true);
         $("mqttPassword").value = "";
         $("mqttPsk").value = "";
@@ -264,7 +287,7 @@
             $("pressureStatus").textContent = "Submitting manual test reading…";
             if (transport === "MQTT") {
                 if (config?.channel !== "SENG3240") throw new Error("Connect MQTT on SENG3240 for class pressure data.");
-                await publish(text);
+                await publish(text, { measurementKind: "Manual / simulated test" });
             } else await radio.sendRawText(text);
             lastSubmission = { node: payload.node_id, timestamp: payload.timestamp, value: payload.data_packs[0].value };
             $("pressureStatus").textContent = transport === "MQTT"

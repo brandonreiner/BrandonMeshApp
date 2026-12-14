@@ -5,6 +5,9 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const {webcrypto, createCipheriv} = require('node:crypto');
+// Keep Electron's embedded Node alive while native Web Crypto promises settle.
+const keepAlive = setInterval(() => {}, 1000);
+test.after(() => clearInterval(keepAlive));
 class Element {
     constructor() { Object.assign(this,{value:'',textContent:'',children:[],style:{},listeners:{}}); }
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
@@ -15,7 +18,13 @@ class Element {
     replaceChildren(...children) { this.children=children; }
     setAttribute() {}
 }
-function setup() {
+function setup(options = {}) {
+    let now = options.now ?? Date.now();
+    const storage = options.storage || new Map();
+    class Clock extends Date {
+        constructor(...args) { super(...(args.length ? args : [now])); }
+        static now() { return now; }
+    }
     const elements=new Map(), document=new Element(), sent=[], requests=[], subscriptions=[], timers=[];
     const $=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
     Object.assign(document,{getElementById:$,createElement:()=>new Element(),body:new Element()});
@@ -23,7 +32,8 @@ function setup() {
         mqttNodeId:'!12347a68',mqttUsername:'test-user',mqttPassword:'test-only',mqttPsk:Buffer.alloc(32,7).toString('base64'),
         sensorNodeId:'brandon',pressureValue:'1013.25',apiUrl:'https://example.invalid/sensor-api'}))$(id).value=value;
     let client, api=[];
-    const context=vm.createContext({document,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Uint32Array,DataView,ArrayBuffer,
+    const context=vm.createContext({document,Date:Clock,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Uint32Array,DataView,ArrayBuffer,
+        localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value))},
         URL,AbortController,setTimeout,clearTimeout,setInterval:(fn,ms)=>{timers.push({fn,ms});return timers.length;},location:{protocol:'https:'},navigator:{},
         console:{log(){},table(){},error(){}},atob:globalThis.atob,CustomEvent:class{constructor(type,o){this.type=type;this.detail=o.detail;}},
         alert:message=>{throw Error(message);},fetch:async(url,options)=>{requests.push(options);return{ok:true,text:async()=>JSON.stringify(api)};},
@@ -32,8 +42,8 @@ function setup() {
             publish:(topic,bytes,options,cb)=>{sent.push({topic,bytes,options});cb(null);},end:()=>{client.connected=false;client.emit('close');}};return client;}}});
     context.window=context;
     const run=code=>vm.runInContext(code,context);
-    for(const file of ['script.js','mesh-mqtt.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
-    return{$,run,context,sent,requests,subscriptions,timers,setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
+    for(const file of ['script.js','mesh-mqtt.js','environment.js','physical-sensors.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+    return{$,run,context,sent,requests,subscriptions,timers,storage,now:()=>now,advance:ms=>{now+=ms;},setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
 }
 test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
     const h=setup(),p=h.context.BrandonMeshProtocol;
@@ -125,4 +135,94 @@ test('one-second refresh pauses when hidden or disabled and never overlaps reque
     const pending=timer.fn();await timer.fn();assert.equal(calls,1);
     release();await pending;
     h.$('apiAutoRefresh').checked=false;await timer.fn();assert.equal(calls,1);
+});
+
+// Independent wire fixtures: little-endian fixed32 and IEEE754 float32.
+function v(value) { const result=[];do {let byte=value&127;value>>>=7;result.push(value?byte|128:byte);}while(value);return result; }
+function b(field, bytes) { return [...v(field*8+2),...v(bytes.length),...bytes]; }
+function f32(field,value) { const bytes=Buffer.alloc(4);bytes.writeUInt32LE(value>>>0);return [...v(field*8+5),...bytes]; }
+function fl(field,value) { const bytes=Buffer.alloc(4);bytes.writeFloatLE(value);return [...v(field*8+5),...bytes]; }
+function environmentFixture({time=0,temperature,humidity,pressure}={}) {
+    const fields=[];
+    if(temperature!==undefined)fields.push(...fl(1,temperature));
+    if(humidity!==undefined)fields.push(...fl(2,humidity));
+    if(pressure!==undefined)fields.push(...fl(3,pressure));
+    return new Uint8Array([...f32(1,time),...b(3,fields)]);
+}
+function attachPhysicalRadio(h) {
+    h.run(`meshDevice={gatt:{connected:true}};toRadio={writeValueWithResponse:async packet=>{}};
+        configComplete=true;radioReadyAt=${h.now()};radioNodeId='!89ac7721';`);
+    h.$('mqttNodeId').value='!89ac7721';h.$('autoPhysicalPressure').checked=true;
+}
+function deliverEnvironment(h,{time=Math.floor(h.now()/1000),from=0x89ac7721,packetId=77,viaMqtt=false,temperature=18.5,humidity=37.25,pressure=990.75}={}) {
+    const payload=environmentFixture({time,temperature,humidity,pressure});
+    h.context.incoming=new Uint8Array(b(2,[...f32(1,from),...f32(2,0x89ac7721),...f32(6,packetId),
+        ...v(14*8),...v(viaMqtt?1:0),...b(4,[8,67,...b(2,payload)])]));
+    h.run('processRadioPacket(incoming)');
+}
+async function flushPhysical() { await new Promise(resolve=>setTimeout(resolve,40)); }
+
+test('EnvironmentMetrics float32 decoding preserves absent fields and rejects malformed/non-environment payloads',()=>{
+    const h=setup(),env=h.context.BrandonEnvironment;
+    const sample=env.decode(environmentFixture({time:1800000000,temperature:-5.5,humidity:0,pressure:1002.125}));
+    assert.equal(sample.temperatureC,-5.5);assert.equal(sample.relativeHumidity,0);assert.equal(sample.pressureHpa,1002.125);
+    assert.equal(sample.timestamp,new Date(1800000000000).toISOString());
+    const partial=env.decode(environmentFixture({pressure:1000}));
+    assert.equal(partial.temperatureC,null);assert.equal(partial.relativeHumidity,null);assert.equal(partial.timestamp,null);
+    assert.equal(env.decode(new Uint8Array(b(2,[]))),null);
+    const invalid=env.decode(environmentFixture({temperature:Infinity,humidity:101,pressure:NaN}));
+    assert.equal(invalid.temperatureC,null);assert.equal(invalid.relativeHumidity,null);assert.equal(invalid.pressureHpa,null);
+    assert.throws(()=>env.decode(new Uint8Array([26,5,13,0])));
+});
+
+test('fresh physical BLE sample automatically publishes only pressure with original timestamp and Fahrenheit display',async()=>{
+    const h=setup();attachPhysicalRadio(h);await h.connect();h.advance(2000);
+    deliverEnvironment(h);await flushPhysical();
+    assert.equal(h.sent.length,1);assert.equal(h.$('physicalPressure').textContent,'990.75 hPa');
+    assert.equal(h.$('physicalTemperature').textContent,'65.30 °F');assert.equal(h.$('physicalHumidity').textContent,'37.25 % RH');
+    const p=h.context.BrandonMeshProtocol,keyInfo=await p.prepareKey(Buffer.alloc(32,7).toString('base64'),'SENG3240');
+    const decoded=await p.decode(h.sent[0].bytes,'SENG3240',keyInfo),data=JSON.parse(decoded.message);
+    assert.equal(data.node_id,'brandon');assert.equal(data.timestamp,new Date(Math.floor(h.now()/1000)*1000).toISOString());
+    assert.equal(data.data_packs.length,1);assert.equal(data.data_packs[0].variable,'barometric_pressure');
+    assert.equal(data.data_packs[0].value,990.75);
+    deliverEnvironment(h);deliverEnvironment(h,{packetId:78});await flushPhysical();assert.equal(h.sent.length,1);
+    h.advance(1000);deliverEnvironment(h,{packetId:79});await flushPhysical();assert.equal(h.sent.length,2);
+    assert.match(h.$('physicalStatus').textContent,/acknowledged/);
+});
+
+test('physical gate excludes wrong radios, stale/startup, missing-time, future, MQTT and offline data without replay',async()=>{
+    const h=setup();attachPhysicalRadio(h);const client=await h.connect();h.advance(2000);
+    deliverEnvironment(h,{from:0xabcdef12});await flushPhysical();assert.equal(h.sent.length,0);
+    deliverEnvironment(h,{time:Math.floor(h.now()/1000)-600});await flushPhysical();assert.equal(h.sent.length,0);
+    deliverEnvironment(h,{time:0});await flushPhysical();assert.equal(h.sent.length,0);
+    deliverEnvironment(h,{time:Math.floor(h.now()/1000)+100});await flushPhysical();assert.equal(h.sent.length,0);
+    deliverEnvironment(h,{viaMqtt:true});await flushPhysical();assert.equal(h.sent.length,0);
+    client.connected=false;client.emit('close');deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,0);
+    client.connected=true;client.emit('connect');deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,0);
+    h.advance(1000);deliverEnvironment(h,{time:Math.floor(h.now()/1000)-1});await flushPhysical();assert.equal(h.sent.length,0);
+    h.$('autoPhysicalPressure').checked=false;deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,0);
+    h.$('autoPhysicalPressure').checked=true;deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,0);
+    h.advance(1000);deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,1);
+    client.emit('message',h.sent[0].topic,h.sent[0].bytes);await flushPhysical();assert.equal(h.sent.length,1);
+});
+
+test('physical timestamp watermark survives reload and uncertain sends are not automatically retried',async()=>{
+    const storage=new Map(),h=setup({storage});attachPhysicalRadio(h);const client=await h.connect();h.advance(2000);
+    client.publish=()=>{throw new Error('synthetic publish failure');};
+    deliverEnvironment(h);await flushPhysical();assert.match(h.$('physicalStatus').textContent,/unknown/);
+    deliverEnvironment(h);await flushPhysical();assert.equal(h.sent.length,0);
+    const replay=setup({storage,now:h.now()-2000});attachPhysicalRadio(replay);await replay.connect();replay.advance(2000);
+    deliverEnvironment(replay);await flushPhysical();assert.equal(replay.sent.length,0);
+});
+
+test('local telemetry request targets only own node with environment selector and hop limit zero',async()=>{
+    const h=setup();attachPhysicalRadio(h);h.context.localWrites=[];
+    h.run('toRadio={writeValueWithResponse:async packet=>localWrites.push(packet)};');
+    await h.context.BrandonMeshRadio.requestEnvironment();
+    const info=h.run(`(()=>{const packet=decodeFields(getField(decodeFields(localWrites[0]),1));
+        const data=decodeFields(getField(packet,4));return {to:getField(packet,2),hop:Number(getField(packet,9)),
+        port:Number(getField(data,1)),wantResponse:Number(getField(data,3)),selector:Array.from(getField(data,2))};})()`);
+    assert.equal(info.to,0x89ac7721);assert.equal(info.hop,0);assert.equal(info.port,67);assert.equal(info.wantResponse,1);
+    assert.equal(JSON.stringify(info.selector),'[26,0]');
+    await assert.rejects(()=>h.context.BrandonMeshRadio.requestEnvironment(),/60 seconds/);
 });

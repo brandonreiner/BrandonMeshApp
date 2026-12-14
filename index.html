@@ -7,7 +7,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
     <title>Brandon Mesh App</title>
-    <link rel="stylesheet" href="style.css?v=20261210-dashboard1">
+    <link rel="stylesheet" href="style.css?v=20261214-physical1">
 </head>
 
 <body>
@@ -83,19 +83,35 @@
         <p>Forwarding is optional and requires both connections to remain active. Keep Bluefy open and the phone awake. Incoming MQTT messages are never automatically transmitted by Bluetooth.</p>
     </section>
     <section aria-labelledby="pressureHeading">
-        <h2 id="pressureHeading">5. Barometric Pressure</h2>
-        <p>Manual test reading in hPa. No physical pressure sensor is connected through this form.</p>
+        <h2 id="pressureHeading">5. Physical Sensor Publishing</h2>
+        <p>Source: LILYGO TBEAM S3 CORE · !89ac7721 over Bluetooth. Pressure is published as brandon using the radio's measurement time.</p>
+        <label class="check-label"><input id="autoPhysicalPressure" type="checkbox" checked> Automatically publish new physical pressure readings to class MQTT</label>
+        <p id="physicalStatus" role="status">Connect Bluetooth to your physical radio and MQTT. Waiting for a new environment measurement; cached values will not be sent.</p>
+        <button id="requestEnvironmentBtn">Request local environment telemetry</button>
+        <p id="environmentRequestStatus">Optional request to your own node, at most once per minute. Does not change the 1800-second mesh interval. Local telemetry may arrive about once per minute depending on firmware.</p>
+        <p>Temperature is converted from the radio's °C to °F for display; humidity is % RH. Neither is automatically published yet; class temperature units must be confirmed first.</p>
+        <details>
+        <summary>Manual / simulated pressure test (optional)</summary>
+        <p>Use only for testing. This form does not read a sensor and never runs automatically.</p>
         <label for="sensorNodeId">Application identity (separate from the radio ID)</label>
         <input id="sensorNodeId" value="brandon" maxlength="64">
         <label for="pressureValue">Pressure (hPa)</label>
-        <input id="pressureValue" type="number" value="1013.25" min="0.01" max="2000" step="any">
+        <input id="pressureValue" type="number" placeholder="Enter a manual test value in hPa" min="0.01" max="2000" step="any">
         <pre id="pressurePreview" aria-label="Pressure payload preview"></pre>
         <button id="pressureBleBtn">Send pressure via Bluetooth</button>
         <button id="pressureMqttBtn">Send pressure via MQTT</button>
-        <p id="pressureStatus" role="status">Test reading ready; not submitted.</p>
+        <p id="pressureStatus" role="status">Manual testing inactive. Enter a value to run a test.</p>
+        </details>
     </section>
     <section aria-labelledby="dashboardHeading">
         <h2 id="dashboardHeading">6. Live Dashboard</h2>
+        <h3>Physical environment · your radio only</h3>
+        <div class="class-sensors">
+            <article class="sensor-card"><h4>Physical barometric pressure</h4><strong id="physicalPressure">No sample</strong></article>
+            <article class="sensor-card"><h4>Physical temperature</h4><strong id="physicalTemperature">No sample</strong></article>
+            <article class="sensor-card"><h4>Physical relative humidity</h4><strong id="physicalHumidity">No sample</strong></article>
+        </div>
+        <p id="physicalTimestamp">No physical environment sample received. API values below may include manual tests; they do not prove a physical sensor source.</p>
         <h3>Class sensor values</h3>
         <p id="classRefreshStatus" role="status">Waiting for the class API. Values update every second while refresh is enabled and this page is visible.</p>
         <div id="classSensors" class="class-sensors"></div>
@@ -122,10 +138,12 @@
         <p id="apiStatus" role="status">API not checked. MQTT acknowledgment alone does not confirm gateway or API delivery.</p>
         <pre id="apiResult"></pre>
     </section>
-    <script src="script.js?v=20261210-mqtt1"></script>
+    <script src="script.js?v=20261214-physical1"></script>
     <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
     <script src="mesh-mqtt.js?v=20261210-mqtt1"></script>
-    <script src="bridge.js?v=20261210-dashboard1"></script>
+    <script src="environment.js?v=20261214-physical1"></script>
+    <script src="physical-sensors.js?v=20261214-physical1"></script>
+    <script src="bridge.js?v=20261214-physical1"></script>
 
 </body>
 </html>

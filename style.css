@@ -92,4 +92,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflo
 .sensor-card small { display: block; font-size: 14px; line-height: 1.5; color: #465467; }
 .sensor-missing { color: #64748b; font-size: 18px !important; font-weight: normal; }
 @media (max-width: 420px) { .class-sensors { grid-template-columns: 1fr; } }
+summary { cursor: pointer; color: #17365d; font-weight: bold; padding: 14px 0; }
+#physicalTimestamp { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 
