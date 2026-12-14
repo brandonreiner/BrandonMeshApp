@@ -31,6 +31,12 @@ window.BrandonPhysical = Object.freeze({
             if (sample.time > nowSeconds + 5) { state("Radio clock is ahead; sample not used. Check radio time."); return; }
             if (sample.time && sample.time <= observedTime) return;
             if (sample.time) observedTime = sample.time;
+            if (sample.timestamp) {
+                const history = window.BrandonHistory;
+                history?.add("physical:pressure", "Physical pressure (hPa)", sample.pressureHpa, sample.timestamp, sample.from);
+                history?.add("physical:temperature", "Physical temperature (°F)", sample.temperatureC === null ? null : sample.temperatureC * 9 / 5 + 32, sample.timestamp, sample.from);
+                history?.add("physical:humidity", "Physical humidity (% RH)", sample.relativeHumidity, sample.timestamp, sample.from);
+            }
             const format = (value, unit) => value === null ? "Not reported" : value.toFixed(2) + " " + unit;
             $("physicalPressure").textContent = format(sample.pressureHpa, "hPa");
             $("physicalTemperature").textContent = format(sample.temperatureC === null ? null : sample.temperatureC * 9 / 5 + 32, "°F");

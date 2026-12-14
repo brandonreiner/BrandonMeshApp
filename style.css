@@ -88,6 +88,15 @@ button[aria-pressed=true] { background: #17365d; color: white; }
 #activityLog pre { max-height: none !important; font-size: 13px !important; flex: 1; min-height: 0; }
 .pressure-summary { padding: 10px; border-radius: 7px; background: #e8f3ed; }
 .mobile-nav { display: none; }
+.history-panel { flex-shrink: 0; }
+.history-panel select { max-width: 65%; padding: 5px; border: 1px solid #becbd9; border-radius: 5px; font: inherit; font-size: 13px; }
+#historyChart { display: block; width: 100%; height: 150px; }
+#historyCurrent { font-size: 14px; overflow-wrap: anywhere; }
+#historyNote { font-size: 11px; margin-bottom: 0; }
+.history-table { max-height: 180px; overflow: auto; }
+.history-table table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.history-table td, .history-table th { padding: 5px; border-bottom: 1px solid #e4eaf0; overflow-wrap: anywhere; }
+.readings-pane .class-panel { min-height: 200px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 1700px) { .class-sensors { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (max-width: 1050px) {

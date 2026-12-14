@@ -42,7 +42,7 @@ function setup(options = {}) {
             publish:(topic,bytes,options,cb)=>{sent.push({topic,bytes,options});cb(null);},end:()=>{client.connected=false;client.emit('close');}};return client;}}});
     context.window=context;
     const run=code=>vm.runInContext(code,context);
-    for(const file of ['script.js','mesh-mqtt.js','environment.js','physical-sensors.js','delivery.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+    for(const file of ['script.js','mesh-mqtt.js','environment.js','history.js','physical-sensors.js','delivery.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
     return{$,run,context,sent,requests,subscriptions,timers,storage,now:()=>now,advance:ms=>{now+=ms;},setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
 }
 test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
@@ -61,6 +61,22 @@ test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
     await assert.rejects(()=>p.decode(bytes,'WrongChannel',keyInfo));
     await assert.rejects(()=>p.prepareKey('AQ==','SENG3240'));
     await assert.rejects(()=>p.decode(new Uint8Array([255]),'SENG3240',keyInfo));
+});
+
+test('history persists timestamped samples, deduplicates polls and separates physical/API sources',()=>{
+    const h=setup(),store=h.context.BrandonHistory,time='2026-12-14T18:00:00Z';
+    assert.equal(store.add('api:pressure','API',990,time,'brandon'),true);
+    assert.equal(store.add('api:pressure','API',990,time,'brandon'),false);
+    assert.equal(store.add('api:pressure','API',null,time,'brandon'),false);
+    assert.equal(store.add('api:pressure','API',991,'invalid','brandon'),false);
+    store.add('physical:pressure','Physical',990,time,'!89ac7721');
+    store.add('api:door','Door',false,time,'jose');
+    const reloaded=setup({storage:h.storage}).context.BrandonHistory;
+    assert.equal(reloaded.entries().length,3);
+    assert.equal(reloaded.entries()[0][1].points.length,1);
+    for(let i=1;i<=510;i++)store.add('api:pressure','API',990,new Date(Date.parse(time)+i*1000).toISOString(),'brandon');
+    assert.equal(store.entries()[0][1].points.length,500);
+    assert.equal(h.sent.length,0);
 });
 test('MQTT pressure uses class topics and API verification requires matching timestamps',async()=>{
     const h=setup(),client=await h.connect();

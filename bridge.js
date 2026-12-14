@@ -69,6 +69,7 @@
             const source = document.createElement("small");
             const meta = metadata[key];
             const time = typeof meta?.timestamp === "string" ? Date.parse(meta.timestamp) : NaN;
+            if (!missing && Number.isFinite(time)) window.BrandonHistory?.add("api:" + key, label + " · class API" + (key === "barometric_pressure" ? " (hPa)" : ""), value, meta.timestamp, typeof meta.node_id === "string" ? meta.node_id : "Unknown source");
             source.textContent = missing ? "No value reported by the class API"
                 : (typeof meta?.node_id === "string" ? meta.node_id : "Unknown source") + " · " +
                   (Number.isFinite(time) ? "Reading: " + new Date(time).toLocaleString() : "Reading time unavailable");

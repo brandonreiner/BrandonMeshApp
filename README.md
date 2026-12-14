@@ -44,6 +44,8 @@ The class sensor cards show all twelve assigned variables, including verificatio
 
 ## Validation
 
+Sensor history graphs retain up to 500 timestamped observations per series in browser local storage. Physical pressure, Fahrenheit temperature, and relative humidity are separate from class API series. Repeated API polls of the same source, value, and measurement timestamp do not add duplicate points. Numeric/boolean values are graphed; all supported scalar values have a table of the latest 20 observations. Select a series above the graph to inspect it. History starts when this version observes a reading; it does not fetch older server history, publish stored readings, or synchronize between browsers/devices. Clearing browser site data removes saved history. When storage is unavailable, history lasts only for the session.
+
 Run `node tests/mesh.test.cjs` with Node.js. Tests use synthetic keys and simulated Bluetooth, MQTT, and API responses. They cover an independent AES-CTR ciphertext comparison, pressure validation, class topics, raw Bluetooth JSON, preservation of ordinary text sending, and timestamp-sensitive API matching. Live Bluefy, broker, gateway, and API verification remain separate deployment checks.
 # Compact workspace and delivery receipts
 
