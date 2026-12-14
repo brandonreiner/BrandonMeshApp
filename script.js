@@ -105,7 +105,7 @@ const logSection = document.createElement("section");
 
 const logHeading = document.createElement("h2");
 
-logHeading.textContent = "8. Message Log";
+logHeading.textContent = "Activity log";
 
 const messageLog = document.createElement("pre");
 
@@ -136,7 +136,7 @@ logSection.appendChild(logHeading);
 logSection.appendChild(messageLog);
 logSection.appendChild(clearButton);
 
-document.body.appendChild(logSection);
+(document.getElementById("activityLog") || document.body).appendChild(logSection);
 
 // ==================================================
 // Logging

@@ -11,6 +11,26 @@
     let mqttConnectedAt = 0;
     let lastSubmission = null, apiBusy = false, latestPressureTime = -Infinity;
     let decodeQueue = Promise.resolve(), decodePending = 0;
+    const delivery = window.BrandonDelivery.create((record, latest) => {
+        const row = seen.get(record.key);
+        if (row && record.apiVerified) { row.delivery = "Verified in class API; mesh path not independently reported"; render(); }
+        if (record.apiVerified && !record.verificationNotified) {
+            record.verificationNotified = true;
+            log("[API] Verified " + record.node + " pressure " + record.value + " hPa measured " + record.timestamp);
+            document.dispatchEvent(new CustomEvent("mesh-delivery", { detail: record }));
+        }
+        if (!latest) return;
+        $("deliverySummary").textContent = latest.apiVerified ? "Class API delivery verified" : "Pressure delivery pending";
+        $("deliverySummary").className = latest.apiVerified ? "verified" : "pending";
+        $("deliveryDetails").textContent = latest.kind + " · " + latest.node + " · " + latest.value + " hPa · " + new Date(latest.timestamp).toLocaleString();
+        $("deliveryBroker").textContent = latest.broker;
+        $("deliveryEcho").textContent = latest.echo;
+        $("deliveryApi").textContent = latest.api;
+        $("deliveryMesh").textContent = latest.mesh;
+        if (record.apiVerified && record.key === latest.key && record.kind !== "Physical sensor") {
+            $("pressureStatus").textContent = "Pressure verified in class API. Identity, value, and measurement timestamp matched.";
+        }
+    });
     const classVariables = [
         ["verification_key", "Verification key", "Christian"],
         ["ambient_temperature", "Ambient temperature", "Brandon"],
@@ -101,24 +121,26 @@
         $("latestPressure").textContent = pressure.value.toFixed(2) + " hPa";
         $("pressureMeta").textContent = pressure.node + " · " + source + " · " + new Date(time).toLocaleString() + " · class payload (hPa assumed)";
     }
-    function display(message, source, delivery) {
+    function display(message, source, deliveryStatus) {
+        let status = deliveryStatus;
         const key = message.packetId ? message.from + ":" + message.packetId : "local:" + Date.now() + ":" + rows.length;
+        if (delivery.get(key)?.apiVerified) status = "Verified in class API; mesh path not independently reported";
         const existing = seen.get(key);
         if (existing) {
             existing.sources.add(source);
-            if (delivery === "Received") {
-                existing.delivery = "Received; API delivery unverified";
+            if (deliveryStatus === "Received") {
+                existing.delivery = status === "Received" ? "Received; API delivery unverified" : status;
                 pressureReceived(message.message, [...existing.sources].join(" + "));
             }
             render();
             return false;
         }
-        const row = { ...message, sources: new Set([source]), delivery };
+        const row = { ...message, sources: new Set([source]), delivery: status };
         seen.set(key, row);
         if (seen.size > 1000) seen.delete(seen.keys().next().value);
         rows.unshift(row);
         if (rows.length > 200) rows.pop();
-        if (delivery === "Received") pressureReceived(message.message, source);
+        if (deliveryStatus === "Received") pressureReceived(message.message, source);
         render();
         return true;
     }
@@ -140,20 +162,27 @@
         if (client !== active || config !== settings || !active.connected) throw new Error("MQTT disconnected before publishing.");
         metadata.validate?.();
         const topic = settings.root + "/2/e/" + settings.channel + "/" + settings.node;
+        const deliveryKey = from + ":" + packetId;
+        const pressure = protocol.readPressure(text);
+        if (pressure && !metadata.packetId) delivery.track(deliveryKey, pressure, { kind: metadata.measurementKind });
         return await new Promise((resolve, reject) => {
             let settled = false;
             const timer = setTimeout(() => {
                 settled = true;
+                delivery.broker(deliveryKey, false);
                 reject(new Error("No broker acknowledgment within 15 seconds; delivery is unknown. A queued publish may still complete."));
             }, 15000);
             try { active.publish(topic, payload, { qos: 1, retain: false }, error => {
                 clearTimeout(timer);
+                delivery.broker(deliveryKey, !error);
                 if (!error) {
                     increment("publishedCount");
                     log("[MQTT] Broker acknowledged packet " + packetId + "; mesh/API delivery unverified.");
                     display({ from, packetId, channel: settings.channel, message: text, timestamp: new Date().toISOString(),
                         measurementKind: metadata.measurementKind },
                         "MQTT TX", "Broker acknowledged; mesh/API delivery unverified");
+                    const receipt = delivery.get(deliveryKey);
+                    if (receipt?.apiVerified) { seen.get(deliveryKey).delivery = "Verified in class API; mesh path not independently reported"; render(); }
                 }
                 if (settled) return;
                 settled = true;
@@ -162,6 +191,7 @@
             }); } catch {
                 clearTimeout(timer);
                 settled = true;
+                delivery.broker(deliveryKey, false);
                 reject(new Error("MQTT publish could not be submitted."));
             }
         });
@@ -182,6 +212,10 @@
         const message = event.detail;
         if (message.direction === "received") increment("meshCount");
         const added = display(message, "BLE", message.direction === "received" ? "Received" : "Submitted to radio; mesh/API delivery unverified");
+        const pressure = protocol.readPressure(message.message);
+        if (message.direction === "submitted" && pressure) {
+            delivery.track(message.from + ":" + message.packetId, pressure, { transport: "BLE", kind: message.measurementKind });
+        }
         if (!added || message.direction !== "received" || message.viaMqtt || !$("forwardBle").checked ||
             !config || message.channel !== config.channel || !client?.connected) return;
         publish(message.message, { from: message.from, packetId: message.packetId, decodedData: message.decodedData }).catch(() => {
@@ -244,6 +278,7 @@
                     try {
                         const message = await protocol.decode(new Uint8Array(payload), channel, keyInfo);
                         if (!message || client !== active || config !== settings) return;
+                        delivery.echo(message.from + ":" + message.packetId);
                         if (display(message, "MQTT", "Received")) {
                             increment("mqttCount");
                             log("[MQTT] Received broadcast from " + message.from + ".");
@@ -365,12 +400,13 @@
                 ". Each card shows when its reading was recorded.";
             $("apiResult").textContent = JSON.stringify(data, null, 2).slice(0, 30000);
             const readings = apiPressures(data);
+            delivery.verify(readings);
             const newest = [...readings].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
             if (newest) pressureReceived(JSON.stringify({ node_id: newest.node, timestamp: newest.timestamp,
                 data_packs: [{ variable: "barometric_pressure", value: newest.value }] }), "Class API");
-            const matched = lastSubmission && readings.some(reading => reading.node === lastSubmission.node &&
+            const matched = delivery.latest() ? delivery.latest().apiVerified : (lastSubmission && readings.some(reading => reading.node === lastSubmission.node &&
                 Math.abs(reading.value - lastSubmission.value) < 0.0001 &&
-                Math.abs(Date.parse(reading.timestamp) - Date.parse(lastSubmission.timestamp)) < 1000);
+                Math.abs(Date.parse(reading.timestamp) - Date.parse(lastSubmission.timestamp)) < 1000));
             $("apiStatus").textContent = matched
                 ? "Matching identity, pressure, and timestamp observed in the class API. This does not identify which gateway path delivered it."
                 : lastSubmission ? "API reachable; latest submitted test has not been matched. This alone does not prove the variable is unsupported."

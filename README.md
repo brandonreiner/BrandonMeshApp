@@ -1,4 +1,4 @@
-﻿# Brandon Mesh App
+# Brandon Mesh App
 
 Meshtastic Bluetooth messaging, class-compatible encrypted MQTT, physical environment telemetry, and a class dashboard. Static HTML/JavaScript; no build step.
 
@@ -45,3 +45,10 @@ The class sensor cards show all twelve assigned variables, including verificatio
 ## Validation
 
 Run `node tests/mesh.test.cjs` with Node.js. Tests use synthetic keys and simulated Bluetooth, MQTT, and API responses. They cover an independent AES-CTR ciphertext comparison, pressure validation, class topics, raw Bluetooth JSON, preservation of ordinary text sending, and timestamp-sensitive API matching. Live Bluefy, broker, gateway, and API verification remain separate deployment checks.
+# Compact workspace and delivery receipts
+
+Desktop uses three panels for connections and sending, live readings, and delivery/activity. Phone and tablet layouts use Controls, Readings, and Activity tabs. Expanded settings and long message logs scroll inside their panels.
+
+Each pressure submission is tracked separately for this browser session. The existing one-second API check verifies its identity, pressure value, and original measurement timestamp. Confirmation updates the delivery panel, message row, and physical sensor status, and remains verified if a later API response contains a different reading. Older verified submissions cannot mark a newer pending submission as verified.
+
+Broker acknowledgment and receiving the app's own MQTT echo are displayed separately. Neither proves a mesh route. An independent mesh receipt would require the receiving gateway to return a correlated acknowledgment; this browser app does not fabricate or transmit acknowledgment packets. The API observation confirms that the matching reading reached the class API, without identifying the gateway path.

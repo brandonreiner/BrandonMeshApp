@@ -1,149 +1,41 @@
-
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-    <title>Brandon Mesh App</title>
-    <link rel="stylesheet" href="style.css?v=20261214-physical1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brandon Mesh App</title><link rel="stylesheet" href="style.css?v=20261214-workspace1">
 </head>
-
 <body>
-
-    <h1>Brandon Mesh App</h1>
-    <p>Connected Devices II</p>
-
-    <!-- Bluetooth Connection -->
-    <section>
-        <h2>1. Bluetooth Connection</h2>
-
-        <button id="connectBtn">
-            Connect to Mesh Device
-        </button>
-
-        <p id="status">Disconnected</p>
-    </section>
-
-    <!-- Channel Configuration -->
-    <section>
-        <h2>2. Select Channel</h2>
-
-        <input id="channelName"
-               placeholder="Enter channel name">
-
-        <button id="addChannelBtn">
-            Select Channel
-        </button>
-
-        <p id="channelStatus">No channel selected</p>
-    </section>
-
-    <!-- Message Transmission -->
-    <section>
-        <h2>3. Send Message</h2>
-
-        <input id="senderName"
-               placeholder="Your name">
-
-        <textarea id="message"
-                  placeholder="Enter your message"></textarea>
-
-        <button id="sendBtn">
-            Send via Bluetooth
-        </button>
-        <button id="mqttSendTextBtn">Send via MQTT</button>
-
-        <pre id="output"></pre>
-    </section>
-
-    <section aria-labelledby="mqttHeading">
-        <h2 id="mqttHeading">4. Class MQTT Connection</h2>
-        <p>Encrypted Meshtastic messaging on SENG3240. MQTT can connect without Bluetooth.</p>
-        <label for="brokerUrl">Broker WebSocket URL</label>
-        <input id="brokerUrl" value="wss://jolly-star-7fed.chrisivongxay.workers.dev/mqtt" type="url" autocomplete="off">
-        <label for="mqttTopic">Topic root (use the same root on your dashboard)</label>
-        <input id="mqttTopic" value="msh/US" autocomplete="off">
-        <label for="mqttChannel">MQTT channel</label>
-        <input id="mqttChannel" value="SENG3240" autocomplete="off">
-        <label for="mqttUsername">MQTT username (optional)</label>
-        <input id="mqttUsername" value="meshdev" autocomplete="off">
-        <label for="mqttPassword">MQTT password (optional, never saved)</label>
-        <input id="mqttPassword" type="password" autocomplete="off">
-        <label for="mqttPsk">Channel key (full Base64 PSK; never saved)</label>
-        <input id="mqttPsk" type="password" autocomplete="off" placeholder="Enter your 16-byte or 32-byte channel key">
-        <label for="mqttNodeId">MQTT sender radio ID</label>
-        <input id="mqttNodeId" autocomplete="off" placeholder="!1234abcd (loaded from Bluetooth when available)">
-        <p id="radioIdentity">Radio identity not loaded. Enter your actual radio ID for MQTT-only use.</p>
-        <button id="mqttConnectBtn">Connect MQTT</button>
-        <button id="mqttDisconnectBtn" disabled>Disconnect MQTT</button>
-        <p id="mqttStatus" role="status">MQTT disconnected</p>
-        <label class="check-label"><input id="forwardBle" type="checkbox"> Forward received Bluetooth text from the matching channel to MQTT</label>
-        <p>Forwarding is optional and requires both connections to remain active. Keep Bluefy open and the phone awake. Incoming MQTT messages are never automatically transmitted by Bluetooth.</p>
-    </section>
-    <section aria-labelledby="pressureHeading">
-        <h2 id="pressureHeading">5. Physical Sensor Publishing</h2>
-        <p>Source: LILYGO TBEAM S3 CORE · !89ac7721 over Bluetooth. Pressure is published as brandon using the radio's measurement time.</p>
-        <label class="check-label"><input id="autoPhysicalPressure" type="checkbox" checked> Automatically publish new physical pressure readings to class MQTT</label>
-        <p id="physicalStatus" role="status">Connect Bluetooth to your physical radio and MQTT. Waiting for a new environment measurement; cached values will not be sent.</p>
-        <button id="requestEnvironmentBtn">Request local environment telemetry</button>
-        <p id="environmentRequestStatus">Optional request to your own node, at most once per minute. Does not change the 1800-second mesh interval. Local telemetry may arrive about once per minute depending on firmware.</p>
-        <p>Temperature is converted from the radio's °C to °F for display; humidity is % RH. Neither is automatically published yet; class temperature units must be confirmed first.</p>
-        <details>
-        <summary>Manual / simulated pressure test (optional)</summary>
-        <p>Use only for testing. This form does not read a sensor and never runs automatically.</p>
-        <label for="sensorNodeId">Application identity (separate from the radio ID)</label>
-        <input id="sensorNodeId" value="brandon" maxlength="64">
-        <label for="pressureValue">Pressure (hPa)</label>
-        <input id="pressureValue" type="number" placeholder="Enter a manual test value in hPa" min="0.01" max="2000" step="any">
-        <pre id="pressurePreview" aria-label="Pressure payload preview"></pre>
-        <button id="pressureBleBtn">Send pressure via Bluetooth</button>
-        <button id="pressureMqttBtn">Send pressure via MQTT</button>
-        <p id="pressureStatus" role="status">Manual testing inactive. Enter a value to run a test.</p>
-        </details>
-    </section>
-    <section aria-labelledby="dashboardHeading">
-        <h2 id="dashboardHeading">6. Live Dashboard</h2>
-        <h3>Physical environment · your radio only</h3>
-        <div class="class-sensors">
-            <article class="sensor-card"><h4>Physical barometric pressure</h4><strong id="physicalPressure">No sample</strong></article>
-            <article class="sensor-card"><h4>Physical temperature</h4><strong id="physicalTemperature">No sample</strong></article>
-            <article class="sensor-card"><h4>Physical relative humidity</h4><strong id="physicalHumidity">No sample</strong></article>
-        </div>
-        <p id="physicalTimestamp">No physical environment sample received. API values below may include manual tests; they do not prove a physical sensor source.</p>
-        <h3>Class sensor values</h3>
-        <p id="classRefreshStatus" role="status">Waiting for the class API. Values update every second while refresh is enabled and this page is visible.</p>
-        <div id="classSensors" class="class-sensors"></div>
-        <h3>Pressure and message activity</h3>
-        <div class="pressure-summary"><strong id="latestPressure">— hPa</strong><p id="pressureMeta">No received pressure readings yet.</p></div>
-        <div class="metrics">
-            <div><strong id="meshCount">0</strong><span>Radio received</span></div>
-            <div><strong id="publishedCount">0</strong><span>Broker acknowledged</span></div>
-            <div><strong id="mqttCount">0</strong><span>MQTT received</span></div>
-            <div><strong id="skippedCount">0</strong><span>MQTT decode/send errors</span></div>
-        </div>
-        <label for="dashboardFilter">Filter messages by channel, node, or text</label>
-        <input id="dashboardFilter" type="search" placeholder="All messages">
-        <p id="dashboardEmpty">No messages yet. Connect Bluetooth on your phone, or MQTT on your dashboard.</p>
-        <div id="dashboardMessages" aria-live="polite"></div>
-        <button id="clearDashboard">Clear dashboard</button>
-    </section>
-    <section aria-labelledby="apiHeading">
-        <h2 id="apiHeading">7. Class API Verification</h2>
-        <label for="apiUrl">Latest readings API (GET only)</label>
-        <input id="apiUrl" type="url" value="https://nodered.nicktorstenson.com/sensor-api">
-        <button id="apiRefreshBtn">Check class API</button>
-        <label class="check-label"><input id="apiAutoRefresh" type="checkbox" checked> Refresh every second while this page is visible</label>
-        <p id="apiStatus" role="status">API not checked. MQTT acknowledgment alone does not confirm gateway or API delivery.</p>
-        <pre id="apiResult"></pre>
-    </section>
-    <script src="script.js?v=20261214-physical1"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-    <script src="mesh-mqtt.js?v=20261210-mqtt1"></script>
-    <script src="environment.js?v=20261214-physical1"></script>
-    <script src="physical-sensors.js?v=20261214-physical1"></script>
-    <script src="bridge.js?v=20261214-physical1"></script>
-
-</body>
-</html>
+<header class="app-header"><div><h1>Brandon Mesh App</h1><span class="subtitle">Connected Devices II · SENG3240</span></div><div class="connection-summary"><span id="headerBluetooth">Bluetooth disconnected</span><span id="headerMqtt">MQTT disconnected</span></div></header>
+<nav class="mobile-nav" aria-label="Workspace views"><button data-view="controls" aria-pressed="false">Connect & send</button><button data-view="readings" aria-pressed="true">Readings</button><button data-view="activity" aria-pressed="false">Delivery & logs</button></nav>
+<main class="workspace" data-view="readings">
+<aside class="pane controls-pane" data-pane="controls" aria-label="Connection and send controls">
+<section class="panel"><h2>Radio & channel</h2><button id="connectBtn">Connect to Mesh Device</button><p id="status">Disconnected</p><div class="inline-controls"><input id="channelName" aria-label="Radio channel" placeholder="Channel name"><button id="addChannelBtn">Select channel</button></div><p id="channelStatus">No channel selected</p></section>
+<section class="panel"><h2>Class MQTT</h2><details id="mqttSettings"><summary>Broker settings & credentials</summary>
+<label for="brokerUrl">WebSocket URL</label><input id="brokerUrl" value="wss://jolly-star-7fed.chrisivongxay.workers.dev/mqtt" type="url" autocomplete="off">
+<div class="field-pair"><div><label for="mqttTopic">Topic root</label><input id="mqttTopic" value="msh/US"></div><div><label for="mqttChannel">Channel</label><input id="mqttChannel" value="SENG3240"></div></div>
+<label for="mqttUsername">Username</label><input id="mqttUsername" value="meshdev" autocomplete="off">
+<label for="mqttPassword">Password (never saved)</label><input id="mqttPassword" type="password" autocomplete="off">
+<label for="mqttPsk">Full Base64 channel key (never saved)</label><input id="mqttPsk" type="password" autocomplete="off">
+<label for="mqttNodeId">Sender radio ID</label><input id="mqttNodeId" placeholder="!89ac7721" autocomplete="off"><p id="radioIdentity">Connect Bluetooth to load your radio ID.</p>
+<label class="check-label"><input id="forwardBle" type="checkbox"> Forward matching-channel BLE text to MQTT</label><p>MQTT reception never automatically transmits to the radio.</p>
+</details><div class="button-pair"><button id="mqttConnectBtn">Connect MQTT</button><button id="mqttDisconnectBtn" disabled>Disconnect</button></div><p id="mqttStatus" role="status">MQTT disconnected</p></section>
+<section class="panel"><h2>Send message</h2><label class="sr-only" for="senderName">Your name</label><input id="senderName" placeholder="Your name"><label class="sr-only" for="message">Message</label><textarea id="message" placeholder="Enter your message"></textarea><div class="button-pair"><button id="sendBtn">Send via Bluetooth</button><button id="mqttSendTextBtn">Send via MQTT</button></div><p id="output" role="status"></p></section>
+<section class="panel"><h2>Physical sensor publishing</h2><label class="check-label"><input id="autoPhysicalPressure" type="checkbox" checked> Auto-publish new physical pressure</label><p id="physicalStatus" role="status">Waiting for physical telemetry from !89ac7721.</p><button id="requestEnvironmentBtn">Request local telemetry</button><details><summary>Sensor information</summary><p id="environmentRequestStatus">Own-node requests are limited to once a minute. The 1800-second mesh interval is unchanged.</p><p>Pressure is hPa, local temperature is °F and humidity is % RH. Temperature/humidity publishing remains disabled pending class unit confirmation.</p></details>
+<details><summary>Manual / simulated test</summary><label for="sensorNodeId">Application identity</label><input id="sensorNodeId" value="brandon" maxlength="64"><label for="pressureValue">Test pressure (hPa)</label><input id="pressureValue" type="number" min="0.01" max="2000" step="any" placeholder="Manual test value"><pre id="pressurePreview" aria-label="Pressure payload preview"></pre><div class="button-pair"><button id="pressureBleBtn">Send via Bluetooth</button><button id="pressureMqttBtn">Send via MQTT</button></div><p id="pressureStatus" role="status">Manual testing inactive.</p></details></section>
+</aside>
+<section class="pane readings-pane" data-pane="readings" aria-label="Sensor readings">
+<section class="panel physical-panel"><h2>Physical environment <span class="heading-note">Your radio · !89ac7721</span></h2><div class="physical-grid"><article><h3>Pressure</h3><strong id="physicalPressure">No sample</strong></article><article><h3>Temperature</h3><strong id="physicalTemperature">No sample</strong></article><article><h3>Humidity</h3><strong id="physicalHumidity">No sample</strong></article></div><p id="physicalTimestamp">Waiting for physical telemetry. API readings below may include manual tests.</p></section>
+<section class="panel class-panel"><div class="panel-heading"><h2>Class sensor values</h2><button id="apiRefreshBtn">Check class API</button></div><label class="check-label"><input id="apiAutoRefresh" type="checkbox" checked> Refresh every second while visible</label><p id="classRefreshStatus" role="status">Waiting for the class API.</p><div id="classSensors" class="class-sensors"></div></section>
+</section>
+<aside class="pane activity-pane" data-pane="activity" aria-label="Delivery verification and activity">
+<section class="panel delivery-panel"><h2>Latest pressure delivery</h2><strong id="deliverySummary" class="pending" role="status">No pressure submitted this session</strong><p id="deliveryDetails">Send a manual test or wait for a new physical reading.</p><dl class="receipt"><div><dt>MQTT broker</dt><dd id="deliveryBroker">Not submitted</dd></div><div><dt>MQTT receive</dt><dd id="deliveryEcho">Not observed</dd></div><div><dt>Class API</dt><dd id="deliveryApi">Not observed</dd></div><div><dt>Mesh receipt</dt><dd id="deliveryMesh">No independent mesh receipt</dd></div></dl><p>API verification matches source, value and measurement time. A broker echo does not establish the mesh route. Gateway-generated mesh receipts require gateway support.</p></section>
+<section class="panel activity-panel"><div class="metrics"><div><strong id="meshCount">0</strong><span>BLE RX</span></div><div><strong id="publishedCount">0</strong><span>Broker ACK</span></div><div><strong id="mqttCount">0</strong><span>MQTT RX</span></div><div><strong id="skippedCount">0</strong><span>Errors</span></div></div>
+<nav class="activity-nav" aria-label="Activity views"><button data-activity="messages" aria-pressed="true">Messages</button><button data-activity="log" aria-pressed="false">Log</button><button data-activity="api" aria-pressed="false">API</button></nav>
+<div id="activityMessages" class="activity-view"><label class="sr-only" for="dashboardFilter">Filter messages</label><input id="dashboardFilter" type="search" placeholder="Filter channel, node or text"><p id="dashboardEmpty">No messages yet.</p><div id="dashboardMessages" aria-live="polite"></div><button id="clearDashboard">Clear messages</button></div>
+<div id="activityLog" class="activity-view" hidden></div>
+<div id="activityApi" class="activity-view" hidden><p id="apiStatus" role="status">API not checked.</p><div class="pressure-summary"><strong id="latestPressure">— hPa</strong><p id="pressureMeta">No API/class pressure yet.</p></div><details><summary>API settings & raw response</summary><label for="apiUrl">Latest readings URL (GET only)</label><input id="apiUrl" type="url" value="https://nodered.nicktorstenson.com/sensor-api"><pre id="apiResult"></pre></details></div>
+</section>
+</aside>
+</main>
+<script src="script.js?v=20261214-workspace1"></script><script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script><script src="mesh-mqtt.js?v=20261210-mqtt1"></script><script src="environment.js?v=20261214-physical1"></script><script src="physical-sensors.js?v=20261214-workspace1"></script><script src="delivery.js?v=20261214-workspace1"></script><script src="bridge.js?v=20261214-workspace1"></script><script src="workspace-ui.js?v=20261214-workspace1"></script>
+</body></html>

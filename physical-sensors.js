@@ -6,11 +6,18 @@ window.BrandonPhysical = Object.freeze({
         const env = window.BrandonEnvironment;
         const storageKey = "brandon-pressure-watermark-v1:" + env.OWN_NODE;
         let watermark = 0, observedTime = 0;
+        let verifiedTime = 0;
         try {
             const saved = Number(localStorage.getItem(storageKey));
             if (Number.isSafeInteger(saved) && saved > 0) watermark = saved;
         } catch { /* Session deduplication and connection boundaries remain active. */ }
         function state(message) { $("physicalStatus").textContent = message; }
+        document.addEventListener("mesh-delivery", event => {
+            const record = event.detail;
+            if (record.kind !== "Physical sensor" || !record.apiVerified) return;
+            verifiedTime = Math.max(verifiedTime, Date.parse(record.timestamp) / 1000);
+            if (verifiedTime === observedTime) state("Physical pressure verified in class API. Identity, value, and original measurement timestamp matched.");
+        });
         document.addEventListener("mesh-node", event => {
             state(event.detail === env.OWN_NODE
                 ? "Physical radio identified. Waiting for a new timestamped environment sample."
@@ -49,7 +56,8 @@ window.BrandonPhysical = Object.freeze({
                     const reason = env.assess(sample, connection());
                     if (reason || !$("autoPhysicalPressure").checked) throw new Error(reason || "Automatic publishing paused.");
                 });
-                state("Physical pressure acknowledged by MQTT broker. Check class API for downstream delivery. Measurement timestamp retained.");
+                state(verifiedTime === sample.time ? "Physical pressure verified in class API. Original measurement timestamp matched."
+                    : "Physical pressure acknowledged by MQTT broker. Waiting for class API verification.");
             } catch {
                 state("Physical pressure submission failed or delivery is unknown. This sample will not be retried; waiting for a new measurement.");
             }

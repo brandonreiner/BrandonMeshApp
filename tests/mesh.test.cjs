@@ -42,7 +42,7 @@ function setup(options = {}) {
             publish:(topic,bytes,options,cb)=>{sent.push({topic,bytes,options});cb(null);},end:()=>{client.connected=false;client.emit('close');}};return client;}}});
     context.window=context;
     const run=code=>vm.runInContext(code,context);
-    for(const file of ['script.js','mesh-mqtt.js','environment.js','physical-sensors.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+    for(const file of ['script.js','mesh-mqtt.js','environment.js','physical-sensors.js','delivery.js','bridge.js'])run(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
     return{$,run,context,sent,requests,subscriptions,timers,storage,now:()=>now,advance:ms=>{now+=ms;},setApi:value=>{api=value;},async connect(){await $('mqttConnectBtn').fire('click');assert.ok(client);client.connected=true;client.emit('connect');return client;}};
 }
 test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
@@ -81,15 +81,36 @@ test('MQTT pressure uses class topics and API verification requires matching tim
     h.setApi(classResponse);await h.$('apiRefreshBtn').fire('click');
     assert.match(h.$('apiStatus').textContent,/Matching identity/);
     assert.equal(h.$('latestPressure').textContent,'1013.25 hPa');
+    assert.equal(h.$('deliverySummary').textContent,'Class API delivery verified');
+    client.emit('message',h.sent[0].topic,h.sent[0].bytes);
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.match(h.$('dashboardMessages').children[0].children[1].textContent,/Verified in class API/);
     h.setApi({...classResponse,meta:{barometric_pressure:{node_id:'brandon',timestamp:'2020-01-01T00:00:00Z'}}});
-    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/Matching identity/);
     h.setApi({...classResponse,values:{barometric_pressure:null}});
-    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/Matching identity/);
     h.setApi({...classResponse,meta:{barometric_pressure:{node_id:'other',timestamp:payload.timestamp}}});
-    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/not been matched/);
+    await h.$('apiRefreshBtn').fire('click');assert.match(h.$('apiStatus').textContent,/Matching identity/);
     assert.ok(h.requests.every(request=>request.method==='GET'));
     client.emit('connect');assert.equal(h.subscriptions.length,2);
     await h.$('mqttDisconnectBtn').fire('click');assert.equal(h.$('mqttConnectBtn').disabled,false);
+});
+
+test('delivery receipts reject mismatches and keep older verification separate from latest pending submission',()=>{
+    const h=setup(),tracker=h.context.BrandonDelivery.create(()=>{});
+    const reading={node:'brandon',value:990.5,timestamp:'2026-12-14T18:00:00Z'};
+    tracker.track('first',reading);
+    for(const mismatch of [{node:'other'},{value:991},{timestamp:'2026-12-14T17:59:00Z'}]) {
+        assert.equal(tracker.verify([{...reading,...mismatch}]),0);
+        assert.equal(tracker.latest().apiVerified,false);
+    }
+    tracker.track('second',{...reading,timestamp:'2026-12-14T18:01:00Z'});
+    assert.equal(tracker.verify([reading]),1);
+    assert.equal(tracker.get('first').apiVerified,true);
+    assert.equal(tracker.latest().apiVerified,false);
+    tracker.echo('first');tracker.broker('first',false);tracker.verify([]);
+    assert.equal(tracker.get('first').apiVerified,true);
+    assert.match(tracker.get('first').mesh,/No independent/);
 });
 test('Bluetooth pressure remains raw JSON and existing text retains its sender prefix',async()=>{
     const h=setup();h.context.writes=[];
