@@ -1,4 +1,4 @@
-// Class-compatible encrypted MQTT transport and dashboard. Credentials stay in memory.
+// Class-compatible MQTT transport. Credential persistence is explicitly opt-in.
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
@@ -306,7 +306,7 @@
         $("mqttPsk").value = "";
         window.BrandonCredentials?.restore();
         lockSettings(false);
-        status("MQTT disconnected. Re-enter credentials to reconnect.");
+        status("MQTT disconnected. Connect again using saved credentials, or enter them in broker settings.");
         log("[MQTT] Disconnected.");
     });
     function pressurePayload() { return protocol.buildPressure($("sensorNodeId").value, $("pressureValue").value); }
