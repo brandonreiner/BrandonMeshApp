@@ -33,7 +33,7 @@ function setup(options = {}) {
         sensorNodeId:'brandon',pressureValue:'1013.25',apiUrl:'https://example.invalid/sensor-api'}))$(id).value=value;
     let client, api=[];
     const context=vm.createContext({document,Date:Clock,crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,Uint32Array,DataView,ArrayBuffer,
-        localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value))},
+        localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
         URL,AbortController,setTimeout,clearTimeout,setInterval:(fn,ms)=>{timers.push({fn,ms});return timers.length;},location:{protocol:'https:'},navigator:{},
         console:{log(){},table(){},error(){}},atob:globalThis.atob,CustomEvent:class{constructor(type,o){this.type=type;this.detail=o.detail;}},
         alert:message=>{throw Error(message);},fetch:async(url,options)=>{requests.push(options);return{ok:true,text:async()=>JSON.stringify(api)};},
@@ -61,6 +61,20 @@ test('pressure JSON and AES-CTR agree with independent Node crypto',async()=>{
     await assert.rejects(()=>p.decode(bytes,'WrongChannel',keyInfo));
     await assert.rejects(()=>p.prepareKey('AQ==','SENG3240'));
     await assert.rejects(()=>p.decode(new Uint8Array([255]),'SENG3240',keyInfo));
+});
+
+test('credentials require opt-in, survive reload, stay bound to broker and can be forgotten',async()=>{
+    const code=fs.readFileSync(path.join(__dirname,'..','credentials.js'),'utf8');
+    const h=setup();h.run(code);h.context.BrandonCredentials.save();
+    assert.equal(h.storage.has('brandon-mqtt-credentials-v1'),false);
+    h.$('rememberCredentials').checked=true;await h.$('rememberCredentials').fire('change');
+    assert.equal(h.storage.has('brandon-mqtt-credentials-v1'),true);
+    const next=setup({storage:h.storage});next.$('mqttPassword').value='';next.$('mqttPsk').value='';next.run(code);
+    assert.equal(next.$('mqttPassword').value,'test-only');assert.equal(next.$('rememberCredentials').checked,true);
+    next.$('brokerUrl').value='wss://other.invalid/mqtt';next.$('mqttPassword').value='';next.context.BrandonCredentials.restore();
+    assert.equal(next.$('mqttPassword').value,'');
+    await next.$('forgetCredentials').fire('click');assert.equal(h.storage.has('brandon-mqtt-credentials-v1'),false);
+    assert.equal(next.$('mqttPsk').value,'');
 });
 
 test('history persists timestamped samples, deduplicates polls and separates physical/API sources',()=>{

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Brandon Mesh App</title><link rel="stylesheet" href="style.css?v=20261214-tiles1">
+<title>Brandon Mesh App</title><link rel="stylesheet" href="style.css?v=20261216-remember1">
 </head>
 <body>
 <header class="app-header"><div><h1>Brandon Mesh App</h1><span class="subtitle">Connected Devices II · SENG3240</span></div><div class="connection-summary"><span id="headerBluetooth">Bluetooth disconnected</span><span id="headerMqtt">MQTT disconnected</span></div></header>
@@ -14,9 +14,9 @@
 <label for="brokerUrl">WebSocket URL</label><input id="brokerUrl" value="wss://jolly-star-7fed.chrisivongxay.workers.dev/mqtt" type="url" autocomplete="off">
 <div class="field-pair"><div><label for="mqttTopic">Topic root</label><input id="mqttTopic" value="msh/US"></div><div><label for="mqttChannel">Channel</label><input id="mqttChannel" value="SENG3240"></div></div>
 <label for="mqttUsername">Username</label><input id="mqttUsername" value="meshdev" autocomplete="off">
-<label for="mqttPassword">Password (never saved)</label><input id="mqttPassword" type="password" autocomplete="off">
-<label for="mqttPsk">Full Base64 channel key (never saved)</label><input id="mqttPsk" type="password" autocomplete="off">
-<label for="mqttNodeId">Sender radio ID</label><input id="mqttNodeId" placeholder="!89ac7721" autocomplete="off"><p id="radioIdentity">Connect Bluetooth to load your radio ID.</p>
+<label for="mqttPassword">Password</label><input id="mqttPassword" type="password" autocomplete="off">
+<label for="mqttPsk">Full Base64 channel key</label><input id="mqttPsk" type="password" autocomplete="off">
+<label class="check-label"><input id="rememberCredentials" type="checkbox"> Remember credentials on this device</label><p>Saved in this browser profile, accessible to anyone using it. Not uploaded to GitHub.</p><button id="forgetCredentials" type="button">Forget saved credentials</button><p id="credentialStatus" role="status">Credentials are not saved unless you opt in.</p><label for="mqttNodeId">Sender radio ID</label><input id="mqttNodeId" placeholder="!89ac7721" autocomplete="off"><p id="radioIdentity">Connect Bluetooth to load your radio ID.</p>
 <label class="check-label"><input id="forwardBle" type="checkbox"> Forward matching-channel BLE text to MQTT</label><p>MQTT reception never automatically transmits to the radio.</p>
 </details><div class="button-pair"><button id="mqttConnectBtn">Connect MQTT</button><button id="mqttDisconnectBtn" disabled>Disconnect</button></div><p id="mqttStatus" role="status">MQTT disconnected</p></section>
 <section class="panel"><h2>Send message</h2><label class="sr-only" for="senderName">Your name</label><input id="senderName" placeholder="Your name"><label class="sr-only" for="message">Message</label><textarea id="message" placeholder="Enter your message"></textarea><div class="button-pair"><button id="sendBtn">Send via Bluetooth</button><button id="mqttSendTextBtn">Send via MQTT</button></div><p id="output" role="status"></p></section>
@@ -37,5 +37,5 @@
 </section>
 </aside>
 </main>
-<script src="script.js?v=20261214-tiles1"></script><script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script><script src="mesh-mqtt.js?v=20261210-mqtt1"></script><script src="environment.js?v=20261214-physical1"></script><script src="history.js?v=20261214-tiles1"></script><script src="physical-sensors.js?v=20261214-tiles1"></script><script src="delivery.js?v=20261214-tiles1"></script><script src="bridge.js?v=20261214-tiles1"></script><script src="workspace-ui.js?v=20261214-tiles1"></script>
-<dialog id="historyDialog" aria-labelledby="historyTitle"><div class="panel-heading"><h2 id="historyTitle">Sensor history</h2><button id="historyClose" aria-label="Close expanded graph">Close</button></div><strong id="historyCurrent"></strong><canvas id="historyChart" role="img" aria-label="Sensor measurements over time"></canvas><p id="historyCount"></p><div class="history-table"><table><thead><tr><th>Measured</th><th>Value</th><th>Source</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyNote"></p></dialog><script src="history-ui.js?v=20261214-tiles1"></script></body></html>
+<script src="script.js?v=20261216-remember1"></script><script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script><script src="mesh-mqtt.js?v=20261210-mqtt1"></script><script src="environment.js?v=20261214-physical1"></script><script src="history.js?v=20261216-remember1"></script><script src="physical-sensors.js?v=20261216-remember1"></script><script src="delivery.js?v=20261216-remember1"></script><script src="credentials.js?v=20261216-remember1"></script><script src="bridge.js?v=20261216-remember1"></script><script src="workspace-ui.js?v=20261216-remember1"></script>
+<dialog id="historyDialog" aria-labelledby="historyTitle"><div class="panel-heading"><h2 id="historyTitle">Sensor history</h2><button id="historyClose" aria-label="Close expanded graph">Close</button></div><strong id="historyCurrent"></strong><canvas id="historyChart" role="img" aria-label="Sensor measurements over time"></canvas><p id="historyCount"></p><div class="history-table"><table><thead><tr><th>Measured</th><th>Value</th><th>Source</th></tr></thead><tbody id="historyRows"></tbody></table></div><p id="historyNote"></p></dialog><script src="history-ui.js?v=20261216-remember1"></script></body></html>

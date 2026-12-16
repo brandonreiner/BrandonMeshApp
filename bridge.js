@@ -247,6 +247,7 @@
             protocol.parseNode(node);
             const keyInfo = await protocol.prepareKey($("mqttPsk").value, channel);
             if (version !== generation) return;
+            window.BrandonCredentials?.save();
             config = Object.freeze({ root, channel, node, keyInfo });
             const active = window.mqtt.connect(url.href, {
                 clientId, username: $("mqttUsername").value || undefined, password: $("mqttPassword").value || undefined,
@@ -256,6 +257,7 @@
             client = active;
             $("mqttPassword").value = "";
             $("mqttPsk").value = "";
+            window.BrandonCredentials?.restore();
             status("MQTT connecting…");
             active.on("connect", () => {
                 if (client !== active) return;
@@ -302,6 +304,7 @@
         previous?.end(true);
         $("mqttPassword").value = "";
         $("mqttPsk").value = "";
+        window.BrandonCredentials?.restore();
         lockSettings(false);
         status("MQTT disconnected. Re-enter credentials to reconnect.");
         log("[MQTT] Disconnected.");
