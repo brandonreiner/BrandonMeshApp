@@ -1326,7 +1326,7 @@ function createTextPacket(message, channelIndex) {
 // Send Actual Mesh Message
 // ==================================================
 
-sendBtn.addEventListener("click", async () => {
+async function sendMeshText() {
 
     if (sending || connecting) return;
 
@@ -1373,6 +1373,7 @@ sendBtn.addEventListener("click", async () => {
     sending = true;
 
     sendBtn.disabled = true;
+    document.getElementById("bluetoothOnlyBtn").disabled = true;
 
     try {
 
@@ -1494,6 +1495,7 @@ sendBtn.addEventListener("click", async () => {
         sending = false;
 
         sendBtn.disabled = false;
+        document.getElementById("bluetoothOnlyBtn").disabled = false;
 
         if (meshDevice?.gatt?.connected) {
 
@@ -1503,7 +1505,9 @@ sendBtn.addEventListener("click", async () => {
 
     }
 
-});
+}
+sendBtn.addEventListener("click", sendMeshText);
+document.getElementById("bluetoothOnlyBtn").addEventListener("click", sendMeshText);
 
 // Separate raw JSON path; ordinary Bluetooth text sending above is preserved.
 window.BrandonMeshRadio = Object.freeze({

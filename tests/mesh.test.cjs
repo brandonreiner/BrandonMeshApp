@@ -152,6 +152,9 @@ test('Bluetooth pressure remains raw JSON and existing text retains its sender p
     assert.equal(JSON.parse(decode(0)).data_packs[0].value,1013.25);
     h.$('senderName').value='Brandon R';h.$('message').value='Existing text';await h.$('sendBtn').fire('click');
     assert.equal(decode(1),'Brandon R: Existing text');
+    await h.$('bluetoothOnlyBtn').fire('click');
+    assert.equal(decode(2),'Brandon R: Existing text');
+    assert.equal(h.sent.length,0);
     h.run("selectedChannel='Other';");await assert.rejects(()=>h.context.BrandonMeshRadio.sendRawText('{}'),/SENG3240/);
 });
 
